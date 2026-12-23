@@ -9,7 +9,8 @@
       "DOM.Iterable"
     ],
     "types": [
-      "tampermonkey"
+      "tampermonkey",
+      "vite/client"
     ],
     "declaration": false,
     "declarationMap": false,
