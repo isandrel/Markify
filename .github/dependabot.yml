@@ -31,6 +31,10 @@ updates:
       bbob:
         patterns:
           - "@bbob/*"
+      vite:
+        patterns:
+          - "vite"
+          - "vite-plugin-*"
       minor-and-patch:
         patterns:
           - "*"
