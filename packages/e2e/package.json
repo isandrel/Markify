@@ -15,13 +15,13 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "@modelcontextprotocol/sdk": "^1.12.1",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@playwright/test": "1.66.1",
     "@types/node": "^26.6.12",
-    "fflate": "^0.8.2",
+    "fflate": "^0.8.4",
     "systemjs": "6.15.1",
     "typescript": "^5.9.3",
-    "yaml": "^2.8.1",
+    "yaml": "^2.9.1",
     "@iarna/toml": "^2.2.5"
   }
 }
