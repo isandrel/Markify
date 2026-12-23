@@ -32,6 +32,7 @@ export type {
     ConversionConfig,
     SiteMetadata,
     ThreadState,
+    ExportReport,
     MinimalDocument,
     MinimalElement,
     HttpFetcher,
@@ -56,7 +57,7 @@ export {
 export { createProfileAdapter, getProfileAdapters, findProfileAdapter, contentEngines, fetchThreadState } from './adapters/engines';
 export { classifyRoute, classifyRegistryRoute } from './adapters/routes';
 export type { SiteAdapter } from './adapters/base';
-export { ConversionError } from './errors';
+export { ConversionError, stopsBatch } from './errors';
 
 // Templates
 export {

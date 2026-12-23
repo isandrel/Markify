@@ -119,6 +119,28 @@ describe('commands', () => {
         await expect(client.exportMany(Array.from({ length: MAX_BATCH + 1 }, (_, index) => index + 1))).rejects.toMatchObject({ code: 'TOO_MANY' });
     });
 
+    test('exportMany skips saved threads without asking, and stops at a rate limit with what remains', async () => {
+        const saved = [{ id: '7', title: 'Seven', downloadedAt: '2026-01-01T00:00:00.000Z', type: 'batch' }];
+        const { value, calls } = host({
+            history: async () => saved,
+            async exportThread(url) {
+                calls.push(`export ${url}`);
+                if (url.includes('-9-')) throw Object.assign(new Error('slow down'), { code: 'RATE_LIMITED' });
+                return { markdown: 'text', filename: 'x.md', title: 'T', metadata: {}, report: { complete: true, posts: 1, replies: 0, pages: 1, missing: [] } };
+            },
+        });
+        const client = await createAgentApi(value).root.connect(TOKEN) as Record<string, (...args: any[]) => Promise<any>>;
+        const result = await client.exportMany([7, 8, 9, 10], { zip: true, markdown: false });
+        expect(result.results[0]).toMatchObject({ ok: true, skipped: true, id: '7', downloadedAt: '2026-01-01T00:00:00.000Z' });
+        expect(result.results[1]).toMatchObject({ ok: true, id: '8', report: { complete: true } });
+        expect(result.results[1].markdown).toBeUndefined();
+        expect(result.stopped).toEqual({ code: 'RATE_LIMITED', message: 'slow down', remaining: [9, 10] });
+        expect(result.results).toHaveLength(3);
+        expect(calls.filter(call => call.startsWith('export'))).toHaveLength(2);
+        expect(calls.at(-1)).toBe('zip 8');
+        expect((await client.exportMany([7], { refetch: true })).results[0]).toMatchObject({ ok: true, markdown: 'text' });
+    });
+
     test('list refuses pages that are not listings', async () => {
         const client = await createAgentApi(host({ listRows: async () => null }).value).root.connect(TOKEN) as Record<string, (...args: any[]) => Promise<any>>;
         await expect(client.list()).rejects.toMatchObject({ code: 'NOT_A_LISTING' });

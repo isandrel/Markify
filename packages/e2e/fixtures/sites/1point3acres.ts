@@ -24,6 +24,8 @@ export interface P3AThread {
     errno?: number;
     malformed?: boolean;
     missingSubject?: boolean;
+    /** A thread form, as the options endpoint sends it. */
+    form?: { optionid: number; value: string }[];
     /** Comments endpoint ignores `pg`, returning page 1 forever. */
     repeatPages?: boolean;
 }
@@ -64,6 +66,8 @@ export const p3aThreads: Record<string, P3AThread> = {
     '1016': { subject: 'He said "a: b" / c? $& {title}', author: 'o"neil', bbcode: 'Quoted.', replies: 0 },
     '1021': { subject: 'Same title', author: 'pat', bbcode: 'First of two.', replies: 0 },
     '1022': { subject: 'Same title', author: 'quinn', bbcode: 'Second of two.', replies: 0 },
+    '1023': { subject: 'Form and [brackets]', author: 'sam', bbcode: 'Asked nums[0], see [Harvey 店面](https://example.org/a). [b]Passed[/b]', replies: 0, form: [{ optionid: 3089, value: '3' }, { optionid: 3047, value: 'asana' }] },
+    '1024': { subject: 'Too many requests', author: 'tom', bbcode: 'x', replies: 0, status: 429 },
     '10011': { subject: 'Substring id collision', author: 'rob', bbcode: 'Not 1001.', replies: 0 },
 };
 
@@ -160,8 +164,22 @@ function forum(url: URL, id: string): FakeResponse {
         return shell('Legacy | 一亩三分地', `<main><h1>Legacy board</h1>`
             + `<div data-sentry-component="HomeThreadItem"><a href="/home/pins/1010"><h3>${p3aThreads['1010'].subject}</h3></a></div></main>`);
     }
+    if (id === '145') return shell('海外面经 | 一亩三分地', `<main><main><h1>海外面经</h1><div class="rounded-lg">${currentBoard(['1001', '1002', '1007'])}</div></main></main>`);
     const ids = (url.searchParams.get('ids') ?? '1001,1002,1003').split(',');
     return shell(`Board ${id} | 一亩三分地`, `<main><h1>Board ${id}</h1><section id="feed">${p3aRows(ids)}</section></main>`);
+}
+
+/** The favorites tab as of December 2026: nested mains, rows that are links themselves, a hidden second tab. */
+export const favoriteIds = ['1001', '1002', '1429', '1003'];
+function favorites(): FakeResponse {
+    const row = (id: string) => `<a href="/home/thread/${id}" class="fav"><div><button title="取消收藏">★</button><div><div>${p3aThread(id)!.subject}</div><div><time title="2026-12-18 10:00">5 天前</time></div></div></div></a>`;
+    return shell('我的收藏 | 一亩三分地', `<main><main><h1>收藏</h1><div role="tabpanel" data-state="active"><div>${favoriteIds.map(row).join('')}</div></div>`
+        + `<div role="tabpanel" data-state="inactive">${row('1450')}</div></main></main>`);
+}
+
+/** A board as of December 2026: no component attributes, the title anchor's overlay covers the row. */
+function currentBoard(ids: string[]): string {
+    return ids.map(id => `<div class="relative border-b"><div><div><a class="title" href="/home/thread/${id}"><h3 title="${p3aThread(id)!.subject}">${p3aThread(id)!.subject.slice(0, 8)}…</h3></a></div></div><time title="2026-12-23 14:00">刚刚</time></div>`).join('');
 }
 
 /** Tag pages hydrate late: the feed is empty and busy, rows arrive after 600 ms. */
@@ -186,6 +204,7 @@ function site(url: URL): FakeResponse {
     if (url.pathname === '/home/discover/38') return discover(url);
     if ((match = url.pathname.match(/^\/home\/forum\/(\d+)\/?$/))) return forum(url, match[1]);
     if (url.pathname.startsWith('/home/tag/')) return tag();
+    if (url.pathname === '/home/favorite') return favorites();
     if (url.pathname === '/home' || url.pathname === '/home/') return shell('一亩三分地', '<main><h1>Home</h1><a href="/home/discover/38">求职</a></main>');
     return page(html('Not found', '<h1>404</h1>'), 404);
 }
@@ -233,9 +252,11 @@ function api(url: URL): FakeResponse {
             // [attach]555[/attach] is an image; 556 is a file that is not returned (e.g. members only).
             attachment_list: [{ aid: 555, filename: '', isimage: 1, url: 'https://oss.example.org/offer-letter.png' }],
         };
+        if (data.form) thread.sortid = 311;
         if (data.missingSubject) delete thread.subject;
         return json({ errno: data.errno ?? 0, thread });
     }
+    if ((match = url.pathname.match(/^\/api\/threads\/(\d+)\/options$/))) return json({ errno: 0, options: p3aThread(match[1])?.form ?? [] });
     if ((match = url.pathname.match(/^\/api\/threads\/(\d+)\/nested-posts$/))) {
         const data = p3aThread(match[1]);
         const size = Number(url.searchParams.get('ps'));

@@ -39,6 +39,14 @@ id_group = 1
 origins = ["https://www.1point3acres.com"]
 query_keys = ["page", "sort", "order", "tab", "type"]
 
+# The signed-in user's own favorites (收藏 → 帖子).
+[[routes]]
+name = "favorite"
+kind = "listing"
+pattern = '^/home/favorite/?$'
+origins = ["https://www.1point3acres.com"]
+query_keys = ["page"]
+
 [[routes]]
 name = "thread"
 kind = "thread"
@@ -77,9 +85,37 @@ origins = ["https://www.1point3acres.com"]
 poll_ms = 500
 debounce_ms = 100
 timeout_ms = 30000
+# Pause between two threads of a batch. Slow on purpose, to stay light on the site.
+batch_min_ms = 3000
+batch_max_ms = 6000
+
+# Texts of the site's human-check page. Meeting one stops the export and the batch.
+[http]
+challenge_markers = ["请稍候", "Just a moment", "cf-challenge", "人机验证"]
 
 [batch]
 label_selector = "main h1"
+
+# Boards, discover and tags since late 2026: no component attributes, the title is h3[title].
+[[batch.layouts]]
+name = "board-rows"
+route_names = ["discover", "forum", "tag"]
+root_selector = "main main"
+row_selector = "div.relative.border-b:has(h3[title])"
+link_selector = 'a[href*="/home/thread/"]:has(h3), a[href*="/home/pins/"]:has(h3)'
+title_selector = "h3"
+title_attribute = "title"
+exclude_selectors = ["aside", "[data-ad]"]
+
+# Favorites: each row is itself the link; its first text is the title, its time the day it was saved.
+[[batch.layouts]]
+name = "favorites"
+route_names = ["favorite"]
+root_selector = '[role="tabpanel"][data-state="active"]'
+row_selector = 'a[href*="/home/thread/"]:has(time)'
+link_selector = 'a[href*="/home/thread/"]'
+title_selector = "div:has(+ div > time)"
+exclude_selectors = ["aside"]
 
 [[batch.layouts]]
 name = "forum-thread-items"
@@ -113,6 +149,20 @@ posts_endpoint   = "https://api.1point3acres.com/api/threads/{thread_id}/nested-
 # Needs a logged-in session; without one the export notes how many replies are missing.
 # Placeholders: {post_id}, {page_size}, {page}
 nested_endpoint  = "https://api.1point3acres.com/api/posts/{post_id}/nested-posts?ps={page_size}&pg={page}"
+
+# The thread's form (company, position, result, …) on interview and offer boards.
+# Asked for only when the thread has one (fields.has_options).
+options_endpoint = "https://api.1point3acres.com/api/threads/{thread_id}/options"
+
+# Pause between two requests of one thread
+page_delay = { min_ms = 800, max_ms = 1500, jitter = 0 }
+
+# BBCode the forum has. Any other [bracketed] text is the author's own and stays as written.
+bbcode_tags = [
+    "*", "align", "attach", "attachimg", "audio", "b", "backcolor", "br", "center", "code", "color", "email", "flash",
+    "float", "font", "free", "h1", "h2", "h3", "h4", "hide", "hr", "i", "img", "indent", "li", "list", "media", "ol",
+    "p", "password", "quote", "s", "size", "strike", "sub", "sup", "table", "tbody", "td", "th", "tr", "u", "ul", "url",
+]
 
 # Pagination
 max_pages  = 100                 # Safety limit
@@ -151,6 +201,42 @@ views      = "views"
 replies    = "replies"
 favorites  = "favtimes"
 attachments = "attachment_list"  # Files that [attach]{id}[/attach] in the content refers to
+ratings     = "rates"            # Points given with a comment (加米); the API sends the latest few
+has_options = "sortid"           # Set when the thread has a form
+options     = "options"          # The form's entries in the options response
+
+# More about the thread for the frontmatter; whatever is empty or 0 is left out.
+[api.fields.extra]
+board          = "forum_name.name"
+section        = "forum_name.section.name"
+topics         = "tags.displayname"
+upvotes        = "votes.upvote"
+downvotes      = "votes.downvote"
+rating_points  = "rate"
+rating_people  = "ratetimes"
+digest         = "digest"
+
+# Parts Markify cannot convert yet; the export report names them when a thread has them.
+[api.fields.unsupported]
+poll  = "poll_info"
+video = "videos"
+
+# One rating
+[api.fields.rating]
+author = "username"
+score  = "score"
+reason = "reason"
+
+# One form entry
+[api.fields.option]
+id    = "optionid"
+value = "value"
+
+# Counts shown after a post's date, by the name they are shown under
+[api.fields.post_extra]
+"赞"   = "votes.upvote"
+"踩"   = "votes.downvote"
+"大米" = "rate"
 
 # Post/comment field mapping
 [api.fields.post]
@@ -161,6 +247,8 @@ posted_at  = "dateline"          # Unix timestamp
 children       = "replies.data"   # Nested reply preview (first few)
 children_count = "replies.count"  # Total nested replies of the post
 attachments    = "attachment_list"
+reply_to       = "quote_author.author" # Whom a nested reply answers
+reply_to_id    = "quote_pid"
 
 # One entry of an attachment list
 [api.fields.attachment]
@@ -222,10 +310,13 @@ template = """{frontmatter}
 
 # Individual comment template (builds {comments} variable)
 # Variables: {author}, {date}, {content}, {index}, {delimiter},
+#            {id} (post id, kept in a hidden comment so a later export can be compared),
+#            {stats} (counts from api.fields.post_extra),
 #            {nested} (its nested replies, rendered with [reply] and [replies_gap])
 [comment]
 template = """
-**{author}** - *{date}*
+<!-- post:{id} -->
+**{author}** - *{date}*{stats}
 
 {content}
 
@@ -234,10 +325,24 @@ template = """
 
 # One nested reply. {content} is already quoted ("> " on every line).
 [reply]
-template = """> **{author}** - *{date}*
+# Variables: {author}, {date}, {content}, {id}, {stats}, {reply_to}
+template = """> <!-- post:{id} -->
+> **{author}**{reply_to} - *{date}*{stats}
 >
 {content}
 """
+
+# Whom a nested reply answers, when that is not the post it sits under
+[reply_to]
+template = " 回复 @{author}"
+
+# One rating under the body or post it was given to
+[rating]
+template = "*评分 {author} +{score} {content}*  "
+
+# One entry of the thread's form
+[option]
+template = "- **{label}**：{value}"
 
 # Shown under a post when some of its nested replies could not be fetched.
 # Variables: {missing}, {reason}
@@ -260,3 +365,56 @@ template = """
 single     = "{title}"
 batch_item = "{id} - {title}"
 batch      = "{site}-{type}-{tagname}-{date}"
+
+# ─── Thread form ─────────────────────────────────────────────────────
+# Names of the form entries of interview threads, by the ids the API sends, in the
+# order the site shows them. `values` names coded answers; without it the answer is
+# free text. An id or code that is not here is exported as sent and reported.
+
+[[options]]
+id = "3086"
+label = "找工年度"
+values = { 1 = "2011", 2 = "2012", 3 = "2013", 4 = "2014", 5 = "2015", 6 = "2016", 7 = "2017", 8 = "2018", 9 = "2019", 10 = "2020", 11 = "2021", 12 = "2022", 13 = "2023", 14 = "2024", 15 = "2025", 16 = "2026", 17 = "2027", 18 = "2028", 19 = "2029" }
+
+[[options]]
+id = "3087"
+label = "找工季节"
+values = { 1 = "1-3月", 2 = "4-6月", 3 = "7-9月", 4 = "10-12月" }
+
+[[options]]
+id = "3088"
+label = "工作职位类别"
+values = { 1 = "码农类", 2 = "电路/电子/半导体类", 3 = "统计类", 4 = "金工类", 5 = "其他", 6 = "工程类", 7 = "数据科学", 8 = "PM类", 9 = "设计", 10 = "移动开发", 11 = "前端开发", 12 = "机器学习", 13 = "数据工程", 21 = "管理岗位" }
+
+[[options]]
+id = "3089"
+label = "面试类别"
+values = { 1 = "HR筛选", 2 = "技术电面", 3 = "Onsite", 4 = "校园招聘会", 5 = "在线笔试", 6 = "其他", 7 = "视频面试" }
+
+[[options]]
+id = "3090"
+label = "工作类别"
+values = { 1 = "全职", 2 = "实习", 3 = "合同工", 4 = "其他" }
+
+[[options]]
+id = "3109"
+label = "目前最高学历"
+values = { 1 = "本科", 2 = "硕士", 3 = "博士" }
+
+[[options]]
+id = "3019"
+label = "相关工作经验范围"
+values = { 1 = "fresh grad 无实习或全职", 2 = "短暂实习或全职不超过3个月", 3 = "3个月-1年", 4 = "1-3年", 5 = "3-5年", 6 = "5-10年", 7 = "11-15年", 8 = ">15年" }
+
+[[options]]
+id = "3048"
+label = "相关工作经验年数"
+
+[[options]]
+id = "3047"
+label = "公司名称"
+
+[[options]]
+id = "3239"
+label = "应届or在职跳槽"
+values = { 1 = "应届毕业生", 2 = "在职跳槽", 3 = "其他" }

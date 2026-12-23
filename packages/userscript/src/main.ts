@@ -21,7 +21,7 @@ import {
     formatMessage,
     logger,
 } from '@markify/core';
-import type { AdapterConfig, ConvertResult, SiteMetadata } from '@markify/core';
+import type { AdapterConfig, ConvertResult, ExportReport, SiteMetadata } from '@markify/core';
 import { showSettings } from './settings';
 import { showHistory } from './history-page';
 import { t } from './dialog';
@@ -52,10 +52,11 @@ function snapshotOf(metadata: Record<string, unknown> | undefined): ThreadSnapsh
 
 type ActiveRoute = NonNullable<ReturnType<typeof classifyRegistryRoute>> & { pollMs: number };
 
-async function configuredBatchDelay(signal: AbortSignal): Promise<void> {
+/** Pause between two threads: the site's own (`runtime.batch_*_ms`), else the global one. */
+async function configuredBatchDelay(signal: AbortSignal, profile: AdapterConfig | undefined = currentProfile()): Promise<void> {
     const delay = notifications?.delays?.batch_item;
-    const min = typeof delay === 'object' ? delay.min_ms ?? 1000 : 1000;
-    const max = typeof delay === 'object' ? delay.max_ms ?? 3000 : 3000;
+    const min = profile?.runtime.batch_min_ms ?? (typeof delay === 'object' ? delay.min_ms ?? 1000 : 1000);
+    const max = profile?.runtime.batch_max_ms ?? (typeof delay === 'object' ? delay.max_ms ?? 3000 : 3000);
     const jitter = typeof delay === 'object' ? delay.jitter ?? 0.25 : 0.25;
     const base = min + Math.random() * Math.max(0, max - min);
     const milliseconds = Math.max(0, Math.round(base * (1 + (Math.random() * 2 - 1) * jitter)));
@@ -99,7 +100,7 @@ async function activateRoute(route: ActiveRoute | null, url: string): Promise<vo
     }, { document, url: () => window.location.href });
     const manager = new BatchDownloadManager(capability, {
         saveHistory: (items, site, active) => markManyAsDownloaded(items.map(item => ({ ...item, ...snapshots.get(item.id) })), site, 'batch', active),
-        delay: configuredBatchDelay,
+        delay: signal => configuredBatchDelay(signal, profile),
         notify: text => GM.notification({
             text,
             title: pkg?.package?.strings?.app_title_batch || 'Markify Batch Download',
@@ -491,7 +492,8 @@ const agentHost: AgentHost = {
             downloadMarkdown(result.markdown, filename);
             if (route?.id) await markAsDownloaded(route.id, profile.site.id, title, 'single', snapshotOf(result.metadata));
         }
-        return { markdown: result.markdown, filename, title, metadata: { ...result.metadata } };
+        const { report, ...metadata } = result.metadata;
+        return { markdown: result.markdown, filename, title, metadata, report: report as ExportReport | undefined };
     },
     async listRows() {
         const profile = currentProfile();

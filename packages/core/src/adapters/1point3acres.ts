@@ -1,12 +1,12 @@
 /** Configured forum JSON protocol. Site endpoints and mappings live in profiles. */
 import type { SiteAdapter } from './base';
-import type { ApiConversionContext, HttpFetcher, ThreadState } from '../types';
+import type { ApiConversionContext, ExportReport, HttpFetcher, ThreadState } from '../types';
 import { getAdapterConfig, interpolate } from '../config';
 import { classifyRoute } from './routes';
-import { ConversionError, assertNotAborted } from '../errors';
+import { ConversionError, assertNotAborted, stopsBatch } from '../errors';
 import { bodyToMarkdown, renderFrontmatter, renderTemplate, type Attachment } from '../markdown';
 import {
-    field, readPath, record, isRecord, textField, numberField, dateField, parseJson,
+    field, readPath, readAll, isBlank, record, isRecord, textField, numberField, dateField, parseJson,
     requestOptions, request, requireOk, pageDelay, type JsonRecord,
 } from './protocol';
 
@@ -49,6 +49,82 @@ function attachmentsOf(item: unknown, mapping: JsonRecord, fields: JsonRecord): 
         files.set(String(id), { url, name: typeof name === 'string' ? name : undefined, image: image === true || image === 1 || image === '1' });
     }
     return files;
+}
+
+/** Name → value of the mapped extras an item has (`fields.extra`, `fields.post_extra`); blank ones are left out. */
+function extrasOf(item: unknown, mapping: unknown): [string, unknown][] {
+    if (!isRecord(mapping)) return [];
+    return Object.entries(mapping).flatMap(([name, path]) => {
+        const value = typeof path === 'string' ? readAll(item, path) : undefined;
+        return isBlank(value) ? [] : [[name, value] as [string, unknown]];
+    });
+}
+
+/** Adds scalar and list extras to a frontmatter block, before its closing line. */
+function extendFrontmatter(frontmatter: string, extras: [string, unknown][]): string {
+    if (!extras.length) return frontmatter;
+    const lines = extras.map(([name, value]) => (Array.isArray(value)
+        ? `${name}:\n${value.map(entry => `  - ${JSON.stringify(entry)}`).join('\n')}`
+        : `${name}: ${JSON.stringify(value)}`));
+    return frontmatter.replace(/\n---\s*$/, () => `\n${lines.join('\n')}\n---\n`);
+}
+
+/** The ratings (points with a comment) an item received, one template line each. */
+function ratingsOf(item: unknown, fields: JsonRecord, template: string | undefined): string {
+    const shape = fields.rating;
+    if (!template || typeof fields.ratings !== 'string' || !isRecord(shape)) return '';
+    const list = readPath(item, fields.ratings);
+    if (!Array.isArray(list)) return '';
+    const read = (entry: unknown, key: string) => { const value = typeof shape[key] === 'string' ? readPath(entry, shape[key]) : undefined; return isBlank(value) ? '' : String(value); };
+    return list.map(entry => renderTemplate(template, { author: read(entry, 'author'), score: read(entry, 'score'), content: read(entry, 'reason') }).trimEnd()).join('\n');
+}
+
+/** Attachments a body refers to that the API did not describe. */
+function unresolvedAttachments(body: string, files: ReadonlyMap<string, Attachment> | undefined): number {
+    return [...body.matchAll(/\[attach\]\s*(\d+)\s*\[\/attach\]/gi)].filter(match => !files?.has(match[1])).length;
+}
+
+const blockTemplate = (config: JsonRecord, key: string): string | undefined => {
+    const block = config[key];
+    return isRecord(block) && typeof block.template === 'string' ? block.template : undefined;
+};
+
+/**
+ * The form fields of a thread (company, position, result, …). Costs one request, made
+ * only for threads that have a form. The API sends ids and codes; the profile names
+ * them (`options`). An id or code without a name is shown as sent and reported.
+ */
+async function threadOptions(thread: JsonRecord, threadId: string, config: JsonRecord, fetcher: HttpFetcher, options: import('../types').FetchOptions, missing: ExportReport['missing']): Promise<string> {
+    const api = record(config.api, 'api');
+    const fields = record(api.fields, 'api.fields');
+    const template = blockTemplate(config, 'option');
+    const shape = fields.option;
+    if (!template || typeof api.options_endpoint !== 'string' || typeof fields.has_options !== 'string' || typeof fields.options !== 'string' || !isRecord(shape)) return '';
+    if (isBlank(readPath(thread, fields.has_options))) return '';
+    try {
+        const response = await request(fetcher, interpolate(api.options_endpoint, { thread_id: threadId }), options, { stage: 'options' });
+        requireOk(response, 'options');
+        const list = readPath(parseJson(response.text, record(api.response, 'api.response'), 'options'), fields.options);
+        if (!Array.isArray(list)) throw new ConversionError('INVALID_RESPONSE', `Expected array at ${fields.options}`, { stage: 'options' });
+        const names = Array.isArray(config.options) ? config.options.filter(isRecord) : [];
+        const lines = list.map(entry => ({ id: String(field(entry, 'id', shape)), value: String(field(entry, 'value', shape) ?? '') })).filter(entry => entry.value !== '');
+        const order = (id: string) => { const index = names.findIndex(name => name.id === id); return index < 0 ? names.length : index; };
+        let unnamed = 0;
+        const rendered = lines.sort((a, b) => order(a.id) - order(b.id)).map(({ id, value }) => {
+            const name = names.find(entry => entry.id === id);
+            const values = isRecord(name?.values) ? name.values : undefined;
+            const label = typeof name?.label === 'string' ? name.label : undefined;
+            const text = values ? values[value] : value;
+            if (!label || typeof text !== 'string') unnamed++;
+            return renderTemplate(template, { label: label ?? id, value: typeof text === 'string' ? text : value }).trimEnd();
+        });
+        if (unnamed) missing.push({ part: 'option names', count: unnamed, reason: 'the profile has no name for these ids or codes; they are shown as sent' });
+        return rendered.join('\n');
+    } catch (error) {
+        if (stopsBatch(error) || (error instanceof ConversionError && error.code === 'ABORTED')) throw error;
+        missing.push({ part: 'options', reason: error instanceof Error ? error.message : String(error) });
+        return '';
+    }
 }
 
 /** The thread's reply count and last activity, from the thread endpoint alone. */
@@ -105,6 +181,21 @@ export async function fetchForumApiContent(
     const source = interpolate(textField(metadata.source_url, 'metadata.source_url'), {
         thread_id: threadId, base_url: String(site.base_url),
     });
+    const bbcodeTags = Array.isArray(api.bbcode_tags) ? api.bbcode_tags.filter((tag): tag is string => typeof tag === 'string') : undefined;
+    const ratingTemplate = blockTemplate(config, 'rating');
+    const missing: ExportReport['missing'] = [];
+    let lostAttachments = 0;
+    /** A body as Markdown, followed by the ratings it got. */
+    const body = (item: JsonRecord, text: string, mapping: JsonRecord): string => {
+        const files = attachmentsOf(item, mapping, fields);
+        lostAttachments += unresolvedAttachments(text, files);
+        const ratings = ratingsOf(item, fields, ratingTemplate);
+        return bodyToMarkdown(text, format, files, bbcodeTags) + (ratings ? `\n\n${ratings}` : '');
+    };
+    /** " · 赞 3 · 踩 1": the counts of one post the profile names. */
+    const stats = (item: JsonRecord): string => extrasOf(item, fields.post_extra).map(([name, value]) => ` · ${name} ${String(value)}`).join('');
+    const threadForm = await threadOptions(thread, threadId, config, fetcher, options, missing);
+    for (const [name] of extrasOf(thread, fields.unsupported)) missing.push({ part: name, reason: 'Markify cannot convert this part yet' });
     const allPosts: JsonRecord[] = [];
     const seen = new Set<string>();
     const signatures = new Set<string>();
@@ -152,10 +243,19 @@ export async function fetchForumApiContent(
     let comments = '';
     let exported = allPosts.length;
     let missingTotal = 0;
+    let missingReason: string | undefined;
     if (allPosts.length) {
         const commentTemplate = textField(record(config.comment, 'comment').template, 'comment.template');
         const headerTemplate = textField(record(config.comments_header, 'comments_header').template, 'comments_header.template');
         const replyTemplate = isRecord(config.reply) && typeof config.reply.template === 'string' ? config.reply.template : '> **{author}** - *{date}*\n>\n{content}\n';
+        const replyToTemplate = blockTemplate(config, 'reply_to');
+        /** Whom a nested reply answers, when that is not the post it sits under. */
+        const replyTo = (reply: JsonRecord, parent: JsonRecord): string => {
+            const name = typeof postFields.reply_to === 'string' ? readPath(reply, postFields.reply_to) : undefined;
+            const target = typeof postFields.reply_to_id === 'string' ? readPath(reply, postFields.reply_to_id) : undefined;
+            if (!replyToTemplate || typeof name !== 'string' || !name || (target !== undefined && String(target) === String(field(parent, 'id', postFields)))) return '';
+            return renderTemplate(replyToTemplate, { author: name });
+        };
         const gapTemplate = isRecord(config.replies_gap) && typeof config.replies_gap.template === 'string' ? config.replies_gap.template : '> *{missing} more replies are not included ({reason}).*\n';
         if (api.order === 'time_desc') allPosts.reverse();
         const rendered: string[] = [];
@@ -164,19 +264,20 @@ export async function fetchForumApiContent(
             const thread = await collectReplies(post, replyContext);
             exported += thread.replies.length;
             missingTotal += thread.missing;
+            if (thread.missing) missingReason ??= thread.reason;
             let nested = thread.replies.map(reply => renderTemplate(replyTemplate, {
                 author: textField(field(reply, 'author', postFields), 'reply.author'),
                 date: dateField(field(reply, 'posted_at', postFields), 'reply.posted_at'),
-                content: quote(bodyToMarkdown(textField(field(reply, 'content', postFields), 'reply.content', true), format, attachmentsOf(reply, postFields, fields))),
-                delimiter,
+                content: quote(body(reply, textField(field(reply, 'content', postFields), 'reply.content', true), postFields)),
+                id: String(field(reply, 'id', postFields)), reply_to: replyTo(reply, post), stats: stats(reply), delimiter,
             })).join('\n');
             if (thread.missing) nested += `${nested ? '\n' : ''}${renderTemplate(gapTemplate, { missing: thread.missing, reason: thread.reason ?? 'not returned by the API' })}`;
             if (nested) nested += '\n';
             const values = {
                 author: textField(field(post, 'author', postFields), 'post.author'),
                 date: dateField(field(post, 'posted_at', postFields), 'post.posted_at'),
-                content: bodyToMarkdown(textField(field(post, 'content', postFields), 'post.content'), format, attachmentsOf(post, postFields, fields)),
-                index: index + 1, delimiter, nested,
+                content: body(post, textField(field(post, 'content', postFields), 'post.content', true), postFields),
+                id: String(field(post, 'id', postFields)), stats: stats(post), index: index + 1, delimiter, nested,
             };
             // A customised comment template without {nested} still keeps the replies.
             rendered.push(commentTemplate.includes('{nested}') ? renderTemplate(commentTemplate, values) : renderTemplate(commentTemplate, values) + nested);
@@ -189,14 +290,21 @@ export async function fetchForumApiContent(
         url: `[${title.replace(/([\[\]])/g, '\\$1')}](${source})`,
         views, replies, favorites,
     };
-    const frontmatter = renderFrontmatter(textField(record(config.frontmatter, 'frontmatter').template, 'frontmatter.template'), values);
+    const frontmatter = extendFrontmatter(
+        renderFrontmatter(textField(record(config.frontmatter, 'frontmatter').template, 'frontmatter.template'), values),
+        extrasOf(thread, fields.extra),
+    );
+    const main = body(thread, content, fields);
     const result = renderTemplate(textField(record(config.document, 'document').template, 'document.template'), {
-        ...values, frontmatter, content: bodyToMarkdown(content, format, attachmentsOf(thread, fields, fields)), comments, delimiter, date: postedAt,
+        ...values, frontmatter, content: threadForm ? `${threadForm}\n\n${delimiter}\n\n${main}` : main, comments, delimiter, date: postedAt,
     });
+    if (missingTotal) missing.push({ part: 'nested replies', count: missingTotal, reason: missingReason ?? 'not returned by the API' });
+    if (lostAttachments) missing.push({ part: 'attachments', count: lostAttachments, reason: 'the API gives no address for them' });
+    const report: ExportReport = { complete: !missing.length, posts: allPosts.length, replies: exported - allPosts.length, pages: pageCount, missing };
     context.onMetadata?.({
         // replies/updated: the thread's state when exported, so later checks can tell it changed.
         title, author, id: threadId, source, date: postedAt, downloaded: downloadedAt, replies, updated: updatedAt,
-        commentsExported: exported, commentsMissing: missingTotal, commentsPages: pageCount,
+        commentsExported: exported, commentsMissing: missingTotal, commentsPages: pageCount, report,
     });
     return result;
 }
@@ -265,7 +373,7 @@ async function collectReplies(post: JsonRecord, context: ReplyContext): Promise<
             }
         } catch (error) {
             assertNotAborted(context.signal);
-            if (error instanceof ConversionError && error.code === 'ABORTED') throw error;
+            if (stopsBatch(error) || (error instanceof ConversionError && error.code === 'ABORTED')) throw error;
             reason = error instanceof Error ? error.message : String(error);
             if (error instanceof ConversionError && error.code === 'ACCESS_DENIED') context.denied = reason;
         }

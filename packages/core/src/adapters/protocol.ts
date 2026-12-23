@@ -13,6 +13,21 @@ export function readPath(value: unknown, path: string): unknown {
     return value;
 }
 
+/** Like readPath, but goes through arrays: `tags.name` of `[{name: 'a'}, {name: 'b'}]` is `['a', 'b']`. */
+export function readAll(value: unknown, path: string): unknown {
+    const [key, ...rest] = path.split('.');
+    const next = readPath(value, key);
+    if (!rest.length) return next;
+    const tail = rest.join('.');
+    return Array.isArray(next) ? next.map(entry => readAll(entry, tail)).filter(entry => entry !== undefined) : readAll(next, tail);
+}
+
+/** Nothing worth showing: absent, zero, or an empty string, list or object. */
+export function isBlank(value: unknown): boolean {
+    if (value === undefined || value === null || value === '' || value === 0 || value === false) return true;
+    return Array.isArray(value) ? value.every(isBlank) : isRecord(value) && Object.keys(value).length === 0;
+}
+
 export function isRecord(value: unknown): value is JsonRecord {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -59,13 +74,20 @@ export function requestOptions(config: JsonRecord, context: ApiConversionContext
     const api = record(config.api, 'api');
     const request = isRecord(api.request) ? api.request : {};
     const runtime = isRecord(config.runtime) ? config.runtime : {};
+    const http = isRecord(config.http) ? config.http : {};
     return {
         // Unset means the transport default (GM: logged-in session; fetch: same-origin), not anonymous.
         credentials: typeof request.credentials === 'boolean' ? request.credentials : undefined,
         headers: typeof request.accept === 'string' ? { Accept: request.accept } : {},
         timeoutMs: typeof runtime.timeout_ms === 'number' ? runtime.timeout_ms : 30000,
         signal: context.signal,
+        challengeMarkers: Array.isArray(http.challenge_markers) ? http.challenge_markers.filter((marker): marker is string => typeof marker === 'string') : undefined,
     };
+}
+
+/** A human-check page answers instead of the data: an HTML page that holds one of the profile's markers. */
+function isChallenge(response: FetchResponse, markers: readonly string[] | undefined): boolean {
+    return !!markers?.length && /^\s*</.test(response.text) && markers.some(marker => response.text.includes(marker));
 }
 
 /** Portable default transport; profile request deadlines are enforced by request(). */
@@ -105,6 +127,9 @@ export async function request(
             fetcher.get(url, { ...options, signal: controller.signal }), aborted,
         ]);
         assertNotAborted(options.signal);
+        const refusal = { ...details, status: response.status };
+        if (response.status === 429) throw new ConversionError('RATE_LIMITED', `HTTP 429 during ${details.stage}: the site asks for fewer requests`, refusal);
+        if (isChallenge(response, options.challengeMarkers)) throw new ConversionError('CHALLENGE', `The site asks for a human check (${details.stage}); open it in the browser first`, refusal);
         return response;
     } catch (error) {
         if (error instanceof ConversionError) throw error;

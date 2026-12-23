@@ -68,15 +68,22 @@ await m.status();                            // site, page kind, thread id
 await m.export();                            // the open thread → { ok, markdown, title, filename, metadata }
 await m.export(1184303);                     // another thread on this site, by id or URL
 const { items } = await m.list();            // rows of the open listing page, with `downloaded`
-await m.exportMany(items.slice(0, 5).map(i => i.id), { zip: true });
+await m.exportMany(items.slice(0, 50).map(i => i.id), { zip: true, markdown: false });
 await m.history();
 ```
+
+Saving a long list, for example your 1Point3Acres favorites (`/home/favorite`; scroll down to load all of them) or US Card Forum bookmarks:
+
+1. `list()` returns the rows, each with `downloaded`.
+2. Call `exportMany` with up to 50 ids. Threads already in the download history are skipped without a request, so calling it again with the same ids resumes where it stopped. `{ refetch: true }` exports them again.
+3. Read each result's `report`: `complete`, the number of `posts` and `replies`, and `missing`, which names every part the site has but the file does not, with the reason.
+4. If the answer has `stopped`, the site asked for a pause (`RATE_LIMITED`) or a human check (`CHALLENGE`). Nothing more was requested, and `remaining` lists the ids left. Wait, or let the user pass the check, before going on.
 
 Limits:
 
 - Exports return Markdown. A file is saved, and recorded in history, only with `{ download: true }` or `{ zip: true }`.
 - It only reaches threads on the current site.
-- Exports run one at a time, at most 50 per batch, with the usual batch delays.
+- Exports run one at a time, at most 50 per batch, with a pause between threads. Each site sets its own (`runtime.batch_min_ms` and `batch_max_ms` in its profile).
 - Failures come back as `{ ok: false, error: { code, message } }`. A call without a valid token is rejected with `DISABLED`, `UNAUTHORIZED`, or `LOCKED`. Five wrong tokens lock the API until you copy the token from the menu again or reload the page.
 - **🤖 AI Console API: turn off and revoke token** stops it at once, including for agents that already connected. Turning it on again issues a new token.
 

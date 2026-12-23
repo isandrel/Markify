@@ -1,5 +1,5 @@
 import { test, expect } from '../../support/harness';
-import { AD_ID, P3A, P3A_API, discoverFeed, hotIds } from '../../fixtures';
+import { AD_ID, P3A, P3A_API, discoverFeed, favoriteIds, hotIds } from '../../fixtures';
 
 const threadApi = (id: string) => `${P3A_API}/api/v3/home-threads/${id}`;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -167,5 +167,42 @@ test.describe('batch download', () => {
         const zip = await markify.downloadZip(() => page.locator('#markify-batch-panel button').click());
         expect(zip.name).toBe(`1point3acres-forum-Legacy board-${today()}.zip`);
         expect(Object.keys(zip.files)).toEqual(['1010 - Legacy pinned post.md']);
+    });
+});
+
+test.describe('current markup (December 2026)', () => {
+    test('board rows get a checkbox each', async ({ markify, page }) => {
+        await markify.open(`${P3A}/home/forum/145`);
+        await expect(page.locator('.markify-batch-checkbox')).toHaveCount(3);
+        await page.locator('.markify-batch-checkbox').first().click();
+        await expect(page.locator('#markify-batch-panel button')).toHaveText('📥 Download Selected (1)');
+        expect(page.url()).toBe(`${P3A}/home/forum/145`);
+    });
+
+    test('favorites: ticking a row that is itself a link selects it without opening it, and the ZIP holds the picked threads', async ({ markify, page }) => {
+        await markify.open(`${P3A}/home/favorite`);
+        const boxes = page.locator('.markify-batch-checkbox');
+        await expect(boxes).toHaveCount(favoriteIds.length);
+        await boxes.nth(1).click();
+        await expect(boxes.nth(1)).toBeChecked();
+        await expect(page.locator('#markify-batch-panel button')).toHaveText('📥 Download Selected (1)');
+        await boxes.nth(1).click();
+        await expect(boxes.nth(1)).not.toBeChecked();
+        await boxes.nth(1).focus();
+        await page.keyboard.press('Space');
+        await expect(boxes.nth(1)).toBeChecked();
+        expect(page.url()).toBe(`${P3A}/home/favorite`);
+        const zip = await markify.downloadZip(() => page.locator('#markify-batch-panel button').click());
+        expect(Object.keys(zip.files)).toEqual(['1002 - Visa timeline 2026.md']);
+        expect(zip.name).toContain('favorite');
+    });
+
+    test('a rate limit ends the batch: what is done is saved, the rest is not asked for', async ({ markify, page }) => {
+        await markify.open(`${P3A}/home/forum/38?ids=1002,1024,1010`);
+        await expect(page.locator('.markify-batch-checkbox')).toHaveCount(3);
+        await page.locator('#markify-select-all').check();
+        const zip = await markify.downloadZip(() => page.locator('#markify-batch-panel button').click());
+        expect(Object.keys(zip.files)).toEqual(['1002 - Visa timeline 2026.md']);
+        expect(markify.apiRequests(P3A_API).some(request => request.url.includes('1010'))).toBe(false);
     });
 });

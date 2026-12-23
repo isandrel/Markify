@@ -70,7 +70,10 @@ export class ProfileBatchCapability implements BatchCapability {
                 for (const root of roots) {
                     for (const element of Array.from(root.querySelectorAll<HTMLElement>(layout.row_selector))) {
                         if (layout.exclude_selectors.some(selector => element.closest(selector))) continue;
-                        for (const link of Array.from(element.querySelectorAll<HTMLAnchorElement>(layout.link_selector))) {
+                        // A row can itself be the link (1Point3Acres favorites).
+                        const links = Array.from(element.querySelectorAll<HTMLAnchorElement>(layout.link_selector));
+                        if (element.matches(layout.link_selector)) links.unshift(element as HTMLAnchorElement);
+                        for (const link of links) {
                             const href = link.getAttribute('href');
                             if (!href) continue;
                             let url: URL;

@@ -14,17 +14,24 @@ const runtimeFields = {
     poll_ms: z.number().int().min(100).max(10000),
     debounce_ms: z.number().int().min(10).max(2000),
     timeout_ms: z.number().int().min(1000).max(120000),
+    /** Pause between two threads of a batch; unset uses the global `delays.batch_item`. */
+    batch_min_ms: z.number().int().min(0).max(600000),
+    batch_max_ms: z.number().int().min(0).max(600000),
 };
 export const runtimeSchema = z.strictObject({
     poll_ms: runtimeFields.poll_ms.default(500),
     debounce_ms: runtimeFields.debounce_ms.default(100),
     timeout_ms: runtimeFields.timeout_ms.default(30000),
+    batch_min_ms: runtimeFields.batch_min_ms.optional(),
+    batch_max_ms: runtimeFields.batch_max_ms.optional(),
 });
 /** For overrides: no defaults, so setting one value never resets the profile's others. */
 export const runtimeOverrideSchema = z.strictObject({
     poll_ms: runtimeFields.poll_ms.optional(),
     debounce_ms: runtimeFields.debounce_ms.optional(),
     timeout_ms: runtimeFields.timeout_ms.optional(),
+    batch_min_ms: runtimeFields.batch_min_ms.optional(),
+    batch_max_ms: runtimeFields.batch_max_ms.optional(),
 });
 export const routeSchema = z.strictObject({
     name: text, kind: z.enum(['listing', 'thread', 'entry']), pattern,
@@ -43,7 +50,7 @@ export const layoutSchema = z.strictObject({
     /** A row's last activity time (marks downloaded threads that changed since), read from this attribute or the text. */
     activity_selector: text.optional(), activity_attribute: text.optional(),
 });
-const bodyVars = ['title', 'author', 'posted_at', 'updated_at', 'downloaded_at', 'url', 'views', 'replies', 'favorites', 'frontmatter', 'date', 'content', 'comments', 'index', 'delimiter', 'count', 'nested', 'missing', 'reason', 'score'];
+const bodyVars = ['title', 'author', 'posted_at', 'updated_at', 'downloaded_at', 'url', 'views', 'replies', 'favorites', 'frontmatter', 'date', 'content', 'comments', 'index', 'delimiter', 'count', 'nested', 'missing', 'reason', 'score', 'id', 'reply_to', 'stats', 'label', 'value'];
 export const templateBlockSchema = z.strictObject({ template: template(bodyVars) });
 const endpoint = template(['base_url', 'topic_id', 'thread_id', 'post_id', 'page', 'page_size', 'order', 'children']);
 export const profileSchema = z.strictObject({
@@ -60,6 +67,10 @@ export const profileSchema = z.strictObject({
         html_endpoint: endpoint.optional(),
         /** forum-json: full nested replies of one post, when the comments page only carries a preview. */
         nested_endpoint: endpoint.optional(),
+        /** forum-json: the thread's form fields (company, position, …), asked for only when `fields.has_options` is set on it. */
+        options_endpoint: endpoint.optional(),
+        /** forum-json: BBCode tags the forum has. Any other [bracketed] text is the author's own and is kept as written. */
+        bbcode_tags: z.array(text).optional(),
         max_pages: z.number().int().min(1).max(1000).default(100), page_size: z.number().int().min(1).max(1000).default(20),
         page_delay: z.strictObject({ min_ms: z.number().min(0).max(60000).default(100), max_ms: z.number().min(0).max(60000).default(100), jitter: z.number().min(0).max(1).default(0) }).optional(),
         order: z.enum(['time_asc', 'time_desc', 'hot_desc']).optional(), content_format: z.enum(['bbcode', 'html', 'markdown']).optional(),
@@ -76,10 +87,18 @@ export const profileSchema = z.strictObject({
         /** The forum's time zone, for times it shows without one ("2026-10-15 12:58"). */
         utc_offset: z.string().regex(/^[+-]\d{2}:\d{2}$/, 'Expected an offset like +08:00').optional(),
     }).optional(),
-    http: z.strictObject({ user_agent: text.optional() }).optional(),
+    http: z.strictObject({
+        user_agent: text.optional(),
+        /** Texts of the site's human-check page. Meeting one stops the export and any batch. */
+        challenge_markers: z.array(text).optional(),
+    }).optional(),
     page_separator: z.string().optional(), delimiter: z.string().default('---'),
     frontmatter: templateBlockSchema.optional(), document: templateBlockSchema.optional(), comment: templateBlockSchema.optional(), comments_header: templateBlockSchema.optional(),
     reply: templateBlockSchema.optional(), replies_gap: templateBlockSchema.optional(),
+    /** forum-json: whom a nested reply answers, one line per form field, one line of ratings. */
+    reply_to: templateBlockSchema.optional(), option: templateBlockSchema.optional(), rating: templateBlockSchema.optional(),
+    /** forum-json: names of the form fields and of their coded values, by the ids the API sends. */
+    options: z.array(z.strictObject({ id: text, label: text, values: z.record(z.string(), text).optional() })).optional(),
     /** v2ex-api: one supplement (附言) under the topic body. */
     supplement: templateBlockSchema.optional(),
     filename: filenameSchema.prefault({ single: '[{id}] {title}', batch_item: '{index} - [{id}] {title}', batch: '[{date}] [{site}] [{type}] [{id}] {tagname}' }),
@@ -111,8 +130,10 @@ export const profileSchema = z.strictObject({
     if (p.engine === 'reddit-json' && p.api.posts_endpoint && !p.api.posts_endpoint.includes('{children}')) fail(['api', 'posts_endpoint'], 'Must include {children}');
     if (p.engine === 'discourse-raw' && !p.api.raw_endpoint?.includes('{topic_id}')) fail(['api', 'raw_endpoint'], 'Must include {topic_id}');
     if (p.api.page_delay && p.api.page_delay.min_ms > p.api.page_delay.max_ms) fail(['api', 'page_delay'], 'min_ms must not exceed max_ms');
+    if (p.runtime.batch_min_ms !== undefined && p.runtime.batch_max_ms !== undefined && p.runtime.batch_min_ms > p.runtime.batch_max_ms) fail(['runtime', 'batch_min_ms'], 'Must not exceed batch_max_ms');
+    if (p.api.options_endpoint && !p.api.options_endpoint.includes('{thread_id}')) fail(['api', 'options_endpoint'], 'Must include {thread_id}');
     if (p.api.nested_endpoint && !p.api.nested_endpoint.includes('{post_id}')) fail(['api', 'nested_endpoint'], 'Must include {post_id}');
-    for (const key of ['raw_endpoint', 'json_endpoint', 'thread_endpoint', 'posts_endpoint', 'nested_endpoint', 'html_endpoint'] as const) {
+    for (const key of ['raw_endpoint', 'json_endpoint', 'thread_endpoint', 'posts_endpoint', 'nested_endpoint', 'options_endpoint', 'html_endpoint'] as const) {
         if (!p.api[key]) continue;
         try {
             const url = new URL(p.api[key]!.replace('{base_url}', p.site.base_url).replace(/\{\w+\}/g, '1'));

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
-import { applyFilenameTemplate, convert, ConversionError, createProfileAdapter, setConfig } from '../src';
+import { applyFilenameTemplate, convert, ConversionError, createProfileAdapter, setConfig, stopsBatch } from '../src';
 import { loadConfigFromDisk } from '../src/config/disk';
 import { normalizeProfile, resolveProfiles } from '../src/config';
 import { fetchForumApiContent } from '../src/adapters/1point3acres';
@@ -130,6 +130,78 @@ describe('BBCode bodies', () => {
     });
 });
 
+describe('text in brackets', () => {
+    const tags = acres.api.bbcode_tags!;
+    const convertBody = async (text: string) => (await import('../src/markdown')).bodyToMarkdown(text, 'bbcode', undefined, tags);
+
+    test('is kept when the forum has no such tag, in links and code too', async () => {
+        expect(await convertBody('1. [Harvey 店面](https://example.org/a) [b]过了[/b]')).toContain('\\[Harvey 店面\\]');
+        expect(await convertBody('dp[i] = dp[i-1]')).toBe('dp\\[i\\] = dp\\[i-1\\]');
+        expect(await convertBody('[code]a[i] = b[0][/code]')).toBe('```\na[i] = b[0]\n```');
+    });
+});
+
+describe('everything the thread API sends', () => {
+    const post = { pid: 8, author: 'Bob', message_bbcode: 'reply', dateline: 3, votes: { upvote: 2, downvote: 0 }, rate: 1, rates: [{ username: 'Eve', score: 1, reason: '赞' }] };
+    const rich = {
+        errno: 0,
+        thread: {
+            ...thread().thread, sortid: 311, forum_name: { name: '海外面经', section: { name: '海外求职' } },
+            tags: [{ displayname: 'Asana' }, { displayname: 'OA' }], votes: { upvote: 5 }, rate: 7, ratetimes: 22,
+            rates: [{ username: 'Dan', score: 1, reason: '给你点个赞！' }], poll_info: {}, videos: [],
+        },
+    };
+    function richFetcher(options: { status: number; body: unknown }, seen: string[] = []): HttpFetcher {
+        return { get: async url => {
+            seen.push(url);
+            if (url.endsWith('/options')) return { status: options.status, ok: options.status < 300, text: JSON.stringify(options.body) };
+            return { status: 200, ok: true, text: JSON.stringify(url.includes('nested-posts') ? { errno: 0, posts: [post] } : rich) };
+        } };
+    }
+    const run = async (fetcher: HttpFetcher) => {
+        let metadata: Record<string, any> = {};
+        const markdown = await fetchForumApiContent('123', fetcher, acres, undefined, { onMetadata: value => { metadata = value; } });
+        return { markdown, report: metadata.report };
+    };
+
+    test('form, board, topics, votes and ratings are exported and the report says it is complete', async () => {
+        const { markdown, report } = await run(richFetcher({ status: 200, body: { errno: 0, options: [
+            { optionid: 3089, value: '3' }, { optionid: 3047, value: 'asana' }, { optionid: 3086, value: '16' }, { optionid: 3048, value: '' },
+        ] } }));
+        expect(markdown).toContain('- **找工年度**：2026\n- **面试类别**：Onsite\n- **公司名称**：asana\n\n---\n\n**bold**');
+        expect(markdown).not.toContain('相关工作经验年数');
+        expect(markdown).toContain('board: "海外面经"\nsection: "海外求职"\ntopics:\n  - "Asana"\n  - "OA"\nupvotes: 5\nrating_points: 7\nrating_people: 22\n---\n');
+        expect(markdown).toContain('*评分 Dan +1 给你点个赞！*');
+        expect(markdown).toContain('<!-- post:8 -->\n**Bob** - *1970-01-01T00:00:03.000Z* · 赞 2 · 大米 1\n\nreply\n\n*评分 Eve +1 赞*');
+        expect(report).toEqual({ complete: true, posts: 1, replies: 0, pages: 1, missing: [] });
+    });
+
+    test('an unknown form entry is shown as sent; a failed form costs only the form; both are reported', async () => {
+        const unknown = await run(richFetcher({ status: 200, body: { errno: 0, options: [{ optionid: 9999, value: '4' }, { optionid: 3089, value: '77' }] } }));
+        expect(unknown.markdown).toContain('- **面试类别**：77\n- **9999**：4');
+        expect(unknown.report).toMatchObject({ complete: false, missing: [{ part: 'option names', count: 2 }] });
+        const failed = await run(richFetcher({ status: 500, body: {} }));
+        expect(failed.markdown).toContain('**bold**');
+        expect(failed.report).toMatchObject({ complete: false, missing: [{ part: 'options', reason: 'HTTP 500 during options' }] });
+    });
+
+    test('a thread without a form costs no extra request', async () => {
+        const seen: string[] = [];
+        await fetchForumApiContent('123', { get: async url => { seen.push(url); return fetcher().get(url); } }, acres);
+        expect(seen.some(url => url.endsWith('/options'))).toBe(false);
+    });
+
+    test('a rate limit or human check has its own code, wherever it appears', async () => {
+        const answer = (status: number, text: string): HttpFetcher => ({ get: async () => ({ status, ok: status < 300, text }) });
+        await expect(fetchForumApiContent('123', answer(429, ''), acres)).rejects.toMatchObject({ code: 'RATE_LIMITED' });
+        await expect(fetchForumApiContent('123', answer(403, '<!DOCTYPE html><title>Just a moment...</title>'), acres)).rejects.toMatchObject({ code: 'CHALLENGE' });
+        await expect(fetchForumApiContent('123', answer(403, '{"errno":1}'), acres)).rejects.toMatchObject({ code: 'ACCESS_DENIED' });
+        await expect(run(richFetcher({ status: 429, body: {} }))).rejects.toMatchObject({ code: 'RATE_LIMITED' });
+        expect(stopsBatch(new ConversionError('CHALLENGE', 'x'))).toBe(true);
+        expect(stopsBatch(new ConversionError('HTTP_ERROR', 'x'))).toBe(false);
+    });
+});
+
 describe('nested replies (楼中楼)', () => {
     const top = (pid: number, replies?: { count: number; data: unknown[] }) => ({ pid, author: `top${pid}`, message_bbcode: `post ${pid}`, dateline: pid, ...(replies ? { replies } : {}) });
     const child = (pid: number) => ({ pid, author: `child${pid}`, message_bbcode: `reply ${pid}\nsecond line`, dateline: pid });
@@ -154,6 +226,14 @@ describe('nested replies (楼中楼)', () => {
         expect(result).toContain('> reply 11  \n> second line');
         expect(result).not.toContain('more replies are not included');
         expect(metadata).toMatchObject({ commentsExported: 5, commentsMissing: 0 });
+    });
+
+    test('a reply to another reply names whom it answers; one to the post itself does not', async () => {
+        const answer = (pid: number, to: number) => ({ ...child(pid), quote_pid: to, quote_author: { author: `child${to}` } });
+        const posts = [top(10, { count: 2, data: [answer(11, 10), answer(12, 11)] })];
+        const result = await fetchForumApiContent('123', { get: async url => ({ status: 200, ok: true, text: JSON.stringify(url.includes('nested-posts') ? { errno: 0, posts } : thread(3)) }) }, acres);
+        expect(result).toContain('> **child11** - *');
+        expect(result).toContain('> **child12** 回复 @child11 - *');
     });
 
     test('a login-only remainder is noted visibly instead of dropped or failing the export', async () => {

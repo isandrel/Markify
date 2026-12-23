@@ -34,6 +34,14 @@ describe('profile batch extraction', () => {
         expect(capability.getFilenameContext()).toEqual({ site: '1point3acres', type: 'discover', id: '38', tagname: '求职' });
     });
 
+    test('favorites: each row is itself the link, titled by its first line', () => {
+        const row = (id: string) => `<a href="/home/thread/${id}"><div class="flex"><button title="取消收藏"></button><div class="ml-2"><div>Saved ${id}</div><div><time title="2026-12-18">5 天前</time></div></div></div></a>`;
+        const document = parseHTML(`<html><body><main><main><h1>收藏</h1><div role="tabpanel" data-state="active"><div>${row('1')}${row('2')}</div></div><div role="tabpanel" data-state="inactive">${row('3')}</div></main></main></body></html>`).document;
+        const capability = new ProfileBatchCapability(profile, async () => 'ok', { document: document as unknown as Document, url: () => 'https://www.1point3acres.com/home/favorite' });
+        expect(capability.extractRows().map(({ id, title }) => [id, title])).toEqual([['1', 'Saved 1'], ['2', 'Saved 2']]);
+        expect(capability.getFilenameContext()).toMatchObject({ type: 'favorite', tagname: '收藏' });
+    });
+
     test('reports unsupported layout without collecting global links', () => {
         const document = parseHTML('<html><body><main></main><a href="/home/thread/123">outside</a></body></html>').document;
         const capability = new ProfileBatchCapability(profile, async () => 'ok', {
