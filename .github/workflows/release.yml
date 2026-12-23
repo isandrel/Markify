@@ -21,7 +21,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
 
       - name: Set up workspace
         uses: $/.github/actions/setup-workspace
@@ -48,7 +48,7 @@ jobs:
       # Signed proof that this workflow built the file from this commit, checked with
       # `gh attestation verify` (DEVELOPMENT.md). It covers the file the release step uploads.
       - name: Attest the userscript
-        uses: actions/attest@v4
+        uses: actions/attest@v4.2.2
         with:
           subject-path: ${{ runner.temp }}/markify-v${{ steps.version.outputs.VERSION }}.user.js
 
@@ -66,7 +66,7 @@ jobs:
           git push origin main
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@v3.1.0
         with:
           tag_name: ${{ steps.version.outputs.TAG }}
           # The validated commit, not the dist update pushed to main above.
