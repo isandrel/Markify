@@ -17,10 +17,10 @@ The installable versioned file is written to `packages/userscript/dist/markify-v
 bun run stage:release -- 0.0.7
 ```
 
-For a local Tampermonkey development script, enable **Allow access to file URLs** and use a stub whose `@require` points to the absolute versioned file, for example:
+For a local Tampermonkey development script, enable **Allow access to file URLs** and use a stub whose `@require` points to the absolute versioned file (write your home folder out in place of `$HOME`; Tampermonkey does not expand it), for example:
 
 ```text
-file:///Users/neo/Documents/Git/Markify/packages/userscript/dist/markify-v0.0.7.user.js
+file://$HOME/Documents/Git/Markify/packages/userscript/dist/markify-v0.0.7.user.js
 ```
 
 Rebuild after source or profile changes, then reload the target page. The `@match` and `@connect` metadata are generated from validated profiles during the userscript build.

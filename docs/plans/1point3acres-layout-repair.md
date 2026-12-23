@@ -146,21 +146,21 @@ Important correction: despite the name and some type comments, `strategy: 'dom-o
 
 | ID | Code location | Finding | Required treatment |
 | --- | --- | --- | --- |
-| F01 | [userscript matches](/Users/neo/Documents/Git/Markify/config/userscript.toml:6) | Discover and new-thread routes are omitted. | Correct activation scope. |
-| F02 | [batch adapter](/Users/neo/Documents/Git/Markify/packages/userscript/src/adapters/1point3acres-batch.ts:11) | Only forum/tag listings and pins anchors are recognized; constructed URLs blindly prepend the origin. | Shared route parsing and row-scoped URL normalization. |
-| F03 | [core adapter](/Users/neo/Documents/Git/Markify/packages/core/src/adapters/1point3acres.ts:51) | New-thread URLs match Default. Core's existing `/thread/(\\d+)` ID pattern already handles the numeric ID. | Add routing support, without redundant ID expressions. |
-| F04 | [manager initialization](/Users/neo/Documents/Git/Markify/packages/userscript/src/batch/BatchDownloadManager.ts:67) | Empty initial extraction returns before observation; asynchronous checkbox insertion is not awaited. | Observe from startup and serialize reconciliation. |
-| F05 | [manager row binding](/Users/neo/Documents/Git/Markify/packages/userscript/src/batch/BatchDownloadManager.ts:115) | ID-substring lookup can select the wrong link; permanent processed-ID set prevents reattachment to replacement nodes; padding is incremented. | Bind exact row elements; track element ownership and restore styles. |
-| F06 | [manager observer](/Users/neo/Documents/Git/Markify/packages/userscript/src/batch/BatchDownloadManager.ts:229) | Observer only detects pins anchors, even for US Card Forum; destroy only disconnects it. | Adapter-neutral refresh and full cleanup. |
-| F07 | [startup](/Users/neo/Documents/Git/Markify/packages/userscript/src/main.ts:499) | Only one delayed initialization, no route lifecycle. | Add a route controller with one active manager. |
-| F08 | [batch export](/Users/neo/Documents/Git/Markify/packages/userscript/src/batch/BatchDownloadManager.ts:378) | No in-flight guard; filename context is repeatedly read from the changing page. | Freeze the queue/context and reject duplicate starts. |
-| F09 | [batch history](/Users/neo/Documents/Git/Markify/packages/userscript/src/batch/BatchDownloadManager.ts:488) | All selected items are marked downloaded even when some fetches failed. Single and batch 1Point3Acres names have different case. | Record only included successful items; normalize site identity compatibly. |
-| F10 | [filename helper](/Users/neo/Documents/Git/Markify/packages/core/src/utils/filename.ts:36) | Manager uses `filename.single`, ignoring `batch_item`; helper never replaces `{index}`. | Honor configured batch templates and support index. |
-| F11 | [GM fetcher](/Users/neo/Documents/Git/Markify/packages/userscript/src/main.ts:30) | GM wrapper ignores options; batch duplicates it; neither has timeout/abort handlers. Single progress callback is created but never passed to conversion. | Shared typed transport and progress plumbing. |
-| F12 | [API adapter](/Users/neo/Documents/Git/Markify/packages/core/src/adapters/1point3acres.ts:163) | BBCode becomes HTML inserted into a purported Markdown document; comment errors are swallowed; outer failures return null. | Convert body fragments to Markdown and fail explicitly on incomplete retrieval. |
-| F13 | [config loader/types](/Users/neo/Documents/Git/Markify/packages/core/src/config.ts:15) | Type describes root `url_patterns`, but TOML stores `site.url_patterns`; delimiter is accidentally inside metadata. Browser never calls `setConfig()`. | Align shapes and initialize core config from compiled adapter profiles. |
-| F14 | [US Card Forum batch](/Users/neo/Documents/Git/Markify/packages/userscript/src/adapters/uscardforum-batch.ts:74) | Calls a function requiring three arguments with only its ID. | Pass fetcher and adapter config explicitly. |
-| F15 | [release workflow](/Users/neo/Documents/Git/Markify/.github/workflows/release.yml:34) | Copies `dist/markify-vVERSION.user.js`, while actual output is under `packages/userscript/dist/`; builds twice. | Repair artifact staging and version checks before publication. |
+| F01 | [userscript matches](~/Documents/Git/Markify/config/userscript.toml:6) | Discover and new-thread routes are omitted. | Correct activation scope. |
+| F02 | [batch adapter](~/Documents/Git/Markify/packages/userscript/src/adapters/1point3acres-batch.ts:11) | Only forum/tag listings and pins anchors are recognized; constructed URLs blindly prepend the origin. | Shared route parsing and row-scoped URL normalization. |
+| F03 | [core adapter](~/Documents/Git/Markify/packages/core/src/adapters/1point3acres.ts:51) | New-thread URLs match Default. Core's existing `/thread/(\\d+)` ID pattern already handles the numeric ID. | Add routing support, without redundant ID expressions. |
+| F04 | [manager initialization](~/Documents/Git/Markify/packages/userscript/src/batch/BatchDownloadManager.ts:67) | Empty initial extraction returns before observation; asynchronous checkbox insertion is not awaited. | Observe from startup and serialize reconciliation. |
+| F05 | [manager row binding](~/Documents/Git/Markify/packages/userscript/src/batch/BatchDownloadManager.ts:115) | ID-substring lookup can select the wrong link; permanent processed-ID set prevents reattachment to replacement nodes; padding is incremented. | Bind exact row elements; track element ownership and restore styles. |
+| F06 | [manager observer](~/Documents/Git/Markify/packages/userscript/src/batch/BatchDownloadManager.ts:229) | Observer only detects pins anchors, even for US Card Forum; destroy only disconnects it. | Adapter-neutral refresh and full cleanup. |
+| F07 | [startup](~/Documents/Git/Markify/packages/userscript/src/main.ts:499) | Only one delayed initialization, no route lifecycle. | Add a route controller with one active manager. |
+| F08 | [batch export](~/Documents/Git/Markify/packages/userscript/src/batch/BatchDownloadManager.ts:378) | No in-flight guard; filename context is repeatedly read from the changing page. | Freeze the queue/context and reject duplicate starts. |
+| F09 | [batch history](~/Documents/Git/Markify/packages/userscript/src/batch/BatchDownloadManager.ts:488) | All selected items are marked downloaded even when some fetches failed. Single and batch 1Point3Acres names have different case. | Record only included successful items; normalize site identity compatibly. |
+| F10 | [filename helper](~/Documents/Git/Markify/packages/core/src/utils/filename.ts:36) | Manager uses `filename.single`, ignoring `batch_item`; helper never replaces `{index}`. | Honor configured batch templates and support index. |
+| F11 | [GM fetcher](~/Documents/Git/Markify/packages/userscript/src/main.ts:30) | GM wrapper ignores options; batch duplicates it; neither has timeout/abort handlers. Single progress callback is created but never passed to conversion. | Shared typed transport and progress plumbing. |
+| F12 | [API adapter](~/Documents/Git/Markify/packages/core/src/adapters/1point3acres.ts:163) | BBCode becomes HTML inserted into a purported Markdown document; comment errors are swallowed; outer failures return null. | Convert body fragments to Markdown and fail explicitly on incomplete retrieval. |
+| F13 | [config loader/types](~/Documents/Git/Markify/packages/core/src/config.ts:15) | Type describes root `url_patterns`, but TOML stores `site.url_patterns`; delimiter is accidentally inside metadata. Browser never calls `setConfig()`. | Align shapes and initialize core config from compiled adapter profiles. |
+| F14 | [US Card Forum batch](~/Documents/Git/Markify/packages/userscript/src/adapters/uscardforum-batch.ts:74) | Calls a function requiring three arguments with only its ID. | Pass fetcher and adapter config explicitly. |
+| F15 | [release workflow](~/Documents/Git/Markify/.github/workflows/release.yml:34) | Copies `dist/markify-vVERSION.user.js`, while actual output is under `packages/userscript/dist/`; builds twice. | Repair artifact staging and version checks before publication. |
 
 ### Baseline verification
 
@@ -180,7 +180,7 @@ Important correction: despite the name and some type comments, `strategy: 'dom-o
 
 ### A. Route and configuration contracts
 
-Files: [adapter TOML](/Users/neo/Documents/Git/Markify/config/adapters/1point3acres.toml), [core config](/Users/neo/Documents/Git/Markify/packages/core/src/config.ts), [userscript config](/Users/neo/Documents/Git/Markify/packages/userscript/src/config.ts), [Vite config](/Users/neo/Documents/Git/Markify/packages/userscript/vite.config.ts), [globals](/Users/neo/Documents/Git/Markify/packages/userscript/src/globals.d.ts).
+Files: [adapter TOML](~/Documents/Git/Markify/config/adapters/1point3acres.toml), [core config](~/Documents/Git/Markify/packages/core/src/config.ts), [userscript config](~/Documents/Git/Markify/packages/userscript/src/config.ts), [Vite config](~/Documents/Git/Markify/packages/userscript/vite.config.ts), [globals](~/Documents/Git/Markify/packages/userscript/src/globals.d.ts).
 New modules: `packages/core/src/adapters/routes.ts` and focused schema/resolution modules under `packages/core/src/config/`. Their boundaries and configuration precedence follow section 1.
 
 - Define a pure classifier receiving a URL and resolved adapter profile, returning a discriminated route with kind, configured route name, parameters, and canonical site ID. Discover/forum/tag are profile route names, not hardcoded shared-code cases.
@@ -199,7 +199,7 @@ Completion: classifier tests pass, all exported config shapes agree, and generat
 
 ### B. Feed extraction and row ownership
 
-Files: [1Point3Acres batch adapter](/Users/neo/Documents/Git/Markify/packages/userscript/src/adapters/1point3acres-batch.ts), [batch manager](/Users/neo/Documents/Git/Markify/packages/userscript/src/batch/BatchDownloadManager.ts), [US Card Forum batch adapter](/Users/neo/Documents/Git/Markify/packages/userscript/src/adapters/uscardforum-batch.ts).
+Files: [1Point3Acres batch adapter](~/Documents/Git/Markify/packages/userscript/src/adapters/1point3acres-batch.ts), [batch manager](~/Documents/Git/Markify/packages/userscript/src/batch/BatchDownloadManager.ts), [US Card Forum batch adapter](~/Documents/Git/Markify/packages/userscript/src/adapters/uscardforum-batch.ts).
 New module: `packages/userscript/src/batch/types.ts`.
 
 Proposed browser-only contracts:
@@ -225,7 +225,7 @@ Completion: captured discover fixture yields 20 rows, not 26; ID collisions, dup
 
 ### C. Lifecycle, rendering, and selection
 
-Files: [main startup](/Users/neo/Documents/Git/Markify/packages/userscript/src/main.ts), [batch manager](/Users/neo/Documents/Git/Markify/packages/userscript/src/batch/BatchDownloadManager.ts).
+Files: [main startup](~/Documents/Git/Markify/packages/userscript/src/main.ts), [batch manager](~/Documents/Git/Markify/packages/userscript/src/batch/BatchDownloadManager.ts).
 New module: `packages/userscript/src/navigation.ts`.
 
 - Replace the fixed-delay initialization with a controller owning one active route key, one manager, and a generation counter.
@@ -242,7 +242,7 @@ Completion: direct load, empty-to-populated rendering, page 1 → 2 → back, la
 
 ### D. Batch job integrity, filenames, and history
 
-Files: [batch manager](/Users/neo/Documents/Git/Markify/packages/userscript/src/batch/BatchDownloadManager.ts), [history](/Users/neo/Documents/Git/Markify/packages/userscript/src/utils/download-history.ts), [filename helper](/Users/neo/Documents/Git/Markify/packages/core/src/utils/filename.ts), [template types](/Users/neo/Documents/Git/Markify/packages/core/src/templates.ts).
+Files: [batch manager](~/Documents/Git/Markify/packages/userscript/src/batch/BatchDownloadManager.ts), [history](~/Documents/Git/Markify/packages/userscript/src/utils/download-history.ts), [filename helper](~/Documents/Git/Markify/packages/core/src/utils/filename.ts), [template types](~/Documents/Git/Markify/packages/core/src/templates.ts).
 
 - Add `isDownloading`, guard the handler, and disable selection/download controls while a run is active. Reset state in finally on success, error, and cancellation.
 - Freeze selected item metadata and listing filename context once at click time. Use stable ordering from the current row list.
@@ -261,7 +261,7 @@ Completion: a three-item batch with one failure creates exactly two files and tw
 
 ### E. API transport, Markdown, and explicit failures
 
-Files: [1Point3Acres core adapter](/Users/neo/Documents/Git/Markify/packages/core/src/adapters/1point3acres.ts), [converter](/Users/neo/Documents/Git/Markify/packages/core/src/converter.ts), [core types](/Users/neo/Documents/Git/Markify/packages/core/src/types.ts), [adapter interface](/Users/neo/Documents/Git/Markify/packages/core/src/adapters/base.ts), [main](/Users/neo/Documents/Git/Markify/packages/userscript/src/main.ts).
+Files: [1Point3Acres core adapter](~/Documents/Git/Markify/packages/core/src/adapters/1point3acres.ts), [converter](~/Documents/Git/Markify/packages/core/src/converter.ts), [core types](~/Documents/Git/Markify/packages/core/src/types.ts), [adapter interface](~/Documents/Git/Markify/packages/core/src/adapters/base.ts), [main](~/Documents/Git/Markify/packages/userscript/src/main.ts).
 New modules: `packages/userscript/src/http.ts`, `packages/core/src/markdown.ts`, and a small typed conversion-error module if needed.
 
 Transport:
@@ -292,7 +292,7 @@ Completion: API failures never produce success notifications/history, Markdown f
 
 ### F. Shared-site and type-check repairs
 
-Files: [US Card Forum batch adapter](/Users/neo/Documents/Git/Markify/packages/userscript/src/adapters/uscardforum-batch.ts), [globals](/Users/neo/Documents/Git/Markify/packages/userscript/src/globals.d.ts), [UI helper](/Users/neo/Documents/Git/Markify/packages/userscript/src/ui.ts), package scripts/tsconfigs.
+Files: [US Card Forum batch adapter](~/Documents/Git/Markify/packages/userscript/src/adapters/uscardforum-batch.ts), [globals](~/Documents/Git/Markify/packages/userscript/src/globals.d.ts), [UI helper](~/Documents/Git/Markify/packages/userscript/src/ui.ts), package scripts/tsconfigs.
 
 - Supply all three arguments to `fetchUSCardForumContent(id, fetcher, config)`.
 - Apply hostname-aware listing classification so both batch capabilities cannot activate on an unrelated site's similarly shaped path.
@@ -307,7 +307,7 @@ Completion: pinned core/userscript checks pass on a clean build, and shared-mana
 
 ### G. Build, cache, and distribution
 
-Files: [Nx config](/Users/neo/Documents/Git/Markify/nx.json), [release workflow](/Users/neo/Documents/Git/Markify/.github/workflows/release.yml), [Vite config](/Users/neo/Documents/Git/Markify/packages/userscript/vite.config.ts), [README](/Users/neo/Documents/Git/Markify/README.md), [development guide](/Users/neo/Documents/Git/Markify/DEVELOPMENT.md), [package metadata](/Users/neo/Documents/Git/Markify/config/package.toml).
+Files: [Nx config](~/Documents/Git/Markify/nx.json), [release workflow](~/Documents/Git/Markify/.github/workflows/release.yml), [Vite config](~/Documents/Git/Markify/packages/userscript/vite.config.ts), [README](~/Documents/Git/Markify/README.md), [development guide](~/Documents/Git/Markify/DEVELOPMENT.md), [package metadata](~/Documents/Git/Markify/config/package.toml).
 
 - Inspect effective Nx project inputs; `namedInputs.config` exists but is not explicitly connected to the shown build target. Add root TOML and relevant shared inputs to build hashing where missing. Test a config-only change rather than assuming cache invalidation.
 - Keep local output at `packages/userscript/dist/markify-vVERSION.user.js`.
