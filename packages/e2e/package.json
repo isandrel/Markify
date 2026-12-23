@@ -20,7 +20,7 @@
     "@types/node": "^26.6.12",
     "fflate": "^0.8.4",
     "systemjs": "6.15.1",
-    "typescript": "^5.9.3",
+    "typescript": "^7.0.2",
     "yaml": "^2.9.1",
     "@iarna/toml": "^2.2.5"
   }
