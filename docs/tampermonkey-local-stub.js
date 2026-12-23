@@ -12,7 +12,7 @@
 // @require      https://cdn.jsdelivr.net/npm/systemjs@6.15.1/dist/system.min.js
 // @require      https://cdn.jsdelivr.net/npm/systemjs@6.15.1/dist/extras/named-register.min.js
 // @require      data:application/javascript,%3B(typeof%20System!%3D'undefined')%26%26(System%3Dnew%20System.constructor())%3B
-// @require      file:///Users/neo/Documents/Git/Markify/packages/userscript/dist/markify-v0.0.7.user.js
+// @require      file://$HOME/Documents/Git/Markify/packages/userscript/dist/markify-v0.0.7.user.js
 // @grant        GM.deleteValue
 // @grant        GM.getValue
 // @grant        GM.listValues
@@ -27,3 +27,5 @@
 // @run-at       document-idle
 // @noframes
 // ==/UserScript==
+
+// Before installing, write your home folder out in place of $HOME; Tampermonkey does not expand it.
