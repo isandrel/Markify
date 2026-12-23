@@ -22,7 +22,7 @@ Markify saves forum threads and web pages as Markdown, exactly as written. AI ag
 
 - **A site is a profile.** Add or change a site in `config/adapters/<site>.toml`. Code changes only for a new protocol, as one engine registered in `packages/core/src/adapters/engines.ts`.
 - **Verbatim output.** Never summarize, reword or silently drop content. What cannot be exported is noted in the file.
-- **Be gentle with sites.** Keep requests few and use the profile's delays. Stop at a login wall or bot check and report it; never bypass it or disguise automation.
+- **Be gentle with sites.** Keep requests few and use the profile's delays. Stop at a login wall or bot check and report it; never bypass it.
 - **No private data in the repository.** It is public: fixtures, screenshots, test evidence, issues and pull requests hold invented or public content only, never pages from someone's signed-in browser.
 - **Built files are outputs.** Do not edit `dist/` or `packages/userscript/dist/` by hand. `dist/markify.user.js` on `main` is what Greasy Fork publishes, so only the release workflow changes it.
 - **The version** lives in `config/package.toml` and every `package.json`; `scripts/stage-release.ts` fails when they differ. Change it or push a `v*` tag only when a release is asked for.
