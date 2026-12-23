@@ -177,6 +177,6 @@ export function snapshotSource(markdown: string): { url?: string; saved?: string
     const frontmatter = FRONTMATTER.exec(markdown)?.[0] ?? '';
     return {
         url: /^source:.*?(https?:\/\/[^\s)"\]]+)/m.exec(frontmatter)?.[1],
-        saved: /^downloaded(?:_at)?:\s*"?(\d{4}-\d{2}-\d{2})/m.exec(frontmatter)?.[1],
+        saved: /^downloaded(?:_at)?:\s*"?(\d{4}-\d{2}-\d{2}[^"\s]*)/m.exec(frontmatter)?.[1],
     };
 }
