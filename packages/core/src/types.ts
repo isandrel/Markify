@@ -22,6 +22,20 @@ export interface FetchOptions {
     signal?: AbortSignal;
     /** Finite request deadline supplied by the resolved profile. */
     timeoutMs?: number;
+    /** Texts that identify the site's human-check page (profile `http.challenge_markers`). */
+    challengeMarkers?: readonly string[];
+}
+
+/** What an export holds, so a caller can tell a complete snapshot from one with gaps. */
+export interface ExportReport {
+    /** False when something the site has is not in the export; `missing` says what. */
+    complete: boolean;
+    /** Top-level posts under the thread, and nested replies under those posts. */
+    posts: number;
+    replies: number;
+    /** Pages of posts read. */
+    pages: number;
+    missing: { part: string; count?: number; reason: string }[];
 }
 
 /** Per-export callbacks; never stored on a shared adapter. */
@@ -81,6 +95,9 @@ export interface ConvertOptions {
     strategy?: ConvertStrategy;
     /** Jina Reader configuration (token, selectors, etc.) */
     readerConfig?: import('./reader').ReaderConfig;
+
+    /** Why there is no `document`: reported when no other way gives the content. */
+    pageRefusal?: Error;
 }
 
 /**

@@ -37,7 +37,7 @@ short  = 2000 # Quick success messages
 cleanup       = 100  # DOM cleanup after download
 dom_stabilize = 1000 # Wait for dynamic content to load
 
-# Human-like delays — randomized within range for natural behavior
+# Pauses between requests, picked within the range, so a batch does not load a site
 [delays.batch_item]
 min_ms  = 1000        # Minimum between batch downloads
 max_ms  = 3000        # Maximum between batch downloads
@@ -50,7 +50,6 @@ jitter  = 0.2         # ±20% random jitter
 
 # HTTP request settings
 [http]
-# Default User-Agent for CLI/MCP requests.
-# In the browser (userscript), navigator.userAgent is used automatically.
-# Change this to match your actual browser if needed.
-user_agent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+# User-Agent of the CLI and MCP server. It says what is asking, so a site can decide.
+# {name}, {version} and {repository} come from package.toml. The userscript sends the browser's own.
+user_agent = "{name}/{version} (+{repository})"

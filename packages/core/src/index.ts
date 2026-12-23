@@ -32,6 +32,7 @@ export type {
     ConversionConfig,
     SiteMetadata,
     ThreadState,
+    ExportReport,
     MinimalDocument,
     MinimalElement,
     HttpFetcher,
@@ -56,7 +57,7 @@ export {
 export { createProfileAdapter, getProfileAdapters, findProfileAdapter, contentEngines, fetchThreadState } from './adapters/engines';
 export { classifyRoute, classifyRegistryRoute } from './adapters/routes';
 export type { SiteAdapter } from './adapters/base';
-export { ConversionError } from './errors';
+export { ConversionError, stopsBatch } from './errors';
 
 // Templates
 export {
@@ -82,5 +83,5 @@ export type { FilenameContext } from './utils/filename';
 
 export { Logger, LogLevel, logger, batchLogger, adapterLogger, routeLogsToStderr } from './utils/logger';
 
-export { getUserAgent, humanDelay, sleep, buildHeaders, responseText } from './utils/http';
+export { getUserAgent, pauseBetweenRequests, sleep, buildHeaders, responseText, toolFetcher, fetchPage } from './utils/http';
 export type { DelayConfig } from './utils/http';

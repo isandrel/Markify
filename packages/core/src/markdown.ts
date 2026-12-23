@@ -45,20 +45,44 @@ function expandForumTags(body: string, attachments?: ReadonlyMap<string, Attachm
         .replace(/\[email=([^\]\s]+)\]([\s\S]*?)\[\/email\]/gi, '[url=mailto:$1]$2[/url]');
 }
 
+/** Stand-ins for literal brackets while the BBCode parser runs; private-use characters do not occur in posts. */
+const OPEN = '\uE010';
+const CLOSE = '\uE011';
+const hideBrackets = (text: string) => text.replace(/\[/g, OPEN).replace(/\]/g, CLOSE);
+
+/**
+ * Hides brackets that are text, not markup: everything in [code], tags the forum
+ * does not have (`[Acme onsite]`, `nums[0]`), and a tag without its partner (`dp[i]`).
+ * The parser would otherwise swallow them.
+ */
+function keepLiteralBrackets(body: string, tags: readonly string[]): string {
+    const known = new Set(tags.map(tag => tag.toLowerCase()));
+    const single = new Set(['*', 'hr', 'br']);
+    const text = body.replace(/(\[code(?:=[^\]]*)?\])([\s\S]*?)(\[\/code\])/gi, (_, open: string, code: string, close: string) => open + hideBrackets(code) + close);
+    const names = [...text.matchAll(/\[(\/?)([^\[\]\s=]+)[^\[\]]*\]/g)];
+    const opened = new Set(names.filter(match => !match[1]).map(match => match[2].toLowerCase()));
+    const closed = new Set(names.filter(match => match[1]).map(match => match[2].toLowerCase()));
+    return text.replace(/\[(\/?)([^\[\]\s=]*)[^\[\]]*\]/g, (whole, _slash: string, tag: string) => {
+        const name = tag.toLowerCase();
+        return known.has(name) && (single.has(name) || (opened.has(name) && closed.has(name))) ? whole : hideBrackets(whole);
+    });
+}
+
 /**
  * BBCode line breaks are content, unlike HTML whitespace. Keep them as <br> in
  * text, drop the ones that only separate block tags, and fence [code] blocks.
  */
-function bbcodeToHtml(body: string, attachments?: ReadonlyMap<string, Attachment>): string {
-    const html = bbob(expandForumTags(body.replace(/\r\n?/g, '\n'), attachments), presetHTML5());
+function bbcodeToHtml(body: string, attachments?: ReadonlyMap<string, Attachment>, tags?: readonly string[]): string {
+    const expanded = expandForumTags(body.replace(/\r\n?/g, '\n'), attachments);
+    const html = bbob(tags ? keepLiteralBrackets(expanded, tags) : expanded, presetHTML5()).replaceAll(OPEN, '[').replaceAll(CLOSE, ']');
     return html.split(/(<pre>[\s\S]*?<\/pre>)/).map(part => part.startsWith('<pre>')
         ? part.replace(/^<pre>([\s\S]*)<\/pre>$/, '<pre><code>$1</code></pre>')
         : part.replace(BLOCK_TAG, '$1').replace(/\n/g, '<br>')).join('');
 }
 
-export function bodyToMarkdown(body: string, format: string, attachments?: ReadonlyMap<string, Attachment>): string {
+export function bodyToMarkdown(body: string, format: string, attachments?: ReadonlyMap<string, Attachment>, bbcodeTags?: readonly string[]): string {
     if (format === 'markdown') return body;
-    const html = format === 'bbcode' ? bbcodeToHtml(body, attachments) : body;
+    const html = format === 'bbcode' ? bbcodeToHtml(body, attachments, bbcodeTags) : body;
     return createTurndownService().turndown(html);
 }
 

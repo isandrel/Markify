@@ -287,7 +287,7 @@ async function convertViaDom(
     } else if (html) {
         markdown = turndownService.turndown(html);
     } else {
-        throw new Error('DOM strategy requires either document or html to be provided');
+        throw options.pageRefusal ?? new Error('DOM strategy requires either document or html to be provided');
     }
 
     // Build metadata

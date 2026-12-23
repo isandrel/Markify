@@ -40,6 +40,14 @@ kind = "listing"
 pattern = '^/search/?$'
 query_keys = ["q", "page", "expanded"]
 
+# A user's own bookmarks (个人资料 → 活动 → 书签).
+[[routes]]
+name = "bookmarks"
+kind = "listing"
+pattern = '^/u/([^/]+)/activity/bookmarks/?$'
+id_group = 1
+query_keys = ["q"]
+
 [[routes]]
 name = "latest"
 kind = "listing"
@@ -56,13 +64,20 @@ pattern = '^/(?:categories)?/?$'
 poll_ms = 500
 debounce_ms = 100
 timeout_ms = 30000
+# Pause between two topics of a batch. Slow on purpose, to stay light on the site.
+batch_min_ms = 3000
+batch_max_ms = 6000
+
+# Texts of the site's human-check page. Meeting one stops the export and the batch.
+[http]
+challenge_markers = ["Just a moment", "cf-challenge"]
 
 [batch]
 label_selector = "h1"
 
 [[batch.layouts]]
 name = "topic-list"
-route_names = ["category", "tag", "latest"]
+route_names = ["category", "tag", "latest", "bookmarks"]
 root_selector = "#main-outlet"
 row_selector = "tr.topic-list-item"
 link_selector = 'a.title[href*="/t/"], a.raw-topic-link[href*="/t/"]'
@@ -91,7 +106,7 @@ json_endpoint = "{base_url}/t/{topic_id}.json"   # Title, author, tags and count
 
 # Pagination
 max_pages      = 100              # Safety limit for paginated fetching
-page_delay = { min_ms = 100, max_ms = 100, jitter = 0 }
+page_delay = { min_ms = 500, max_ms = 1000, jitter = 0 }
 
 # Request configuration
 [api.request]

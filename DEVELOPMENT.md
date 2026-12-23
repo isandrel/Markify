@@ -34,7 +34,18 @@ Each `config/adapters/*.toml` file is a validated profile. It declares:
 - named listing layouts with feed roots, row/link/title selectors, and exclusions;
 - a typed protocol engine (`forum-json`, `discourse-raw`, `v2ex-api`, `reddit-json` or `discuz-html`);
 - endpoint templates, field paths, response checks, pagination, and delays;
-- runtime polling/debounce/timeout values and export filename templates.
+- runtime polling/debounce/timeout values, the pause between two threads of a batch, and export filename templates;
+- the User-Agent of the CLI and MCP server (`[http] user_agent` in `config/notifications.toml`). It names Markify; keep it honest, and let a site that refuses it be reported as such;
+- `http.challenge_markers`, texts of the site's human-check page. Meeting one, or HTTP 429, ends the export with `CHALLENGE` or `RATE_LIMITED`, and `stopsBatch()` ends any batch.
+
+A `forum-json` profile can also map, all optional:
+
+- `api.bbcode_tags`: the forum's own tags. Any other `[bracketed]` text is kept as the author wrote it.
+- `api.fields.extra` (thread values for the frontmatter), `post_extra` (counts after a post's date), `ratings` and `rating`, `post.reply_to` and `post.reply_to_id`. A path can go through a list: `tags.displayname`.
+- `api.options_endpoint` with `fields.has_options`, `fields.options` and `[[options]]`: the thread's form. The API sends ids and codes, `[[options]]` names them. Add an entry when a report says `option names`.
+- `api.fields.unsupported`: parts Markify cannot convert, so the report names them.
+
+Every `forum-json` export reports what it holds (`ExportReport` in `packages/core/src/types.ts`): add to `missing` whenever a part of the thread is left out.
 
 The profile schema is implemented in `packages/core/src/config/schema.ts`. Disk loading is explicit through `packages/core/src/config/disk.ts`; browser builds receive the validated registry through Vite. Do not add site-specific branches to the batch manager, navigation controller, transport, or history module.
 

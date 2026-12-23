@@ -56,6 +56,9 @@ query_keys = ["t", "after", "count"]
 poll_ms = 500
 debounce_ms = 100
 timeout_ms = 30000
+# Pause between two posts of a batch. Slow on purpose, to stay light on the site.
+batch_min_ms = 3000
+batch_max_ms = 6000
 
 # New Reddit: each post of a feed is an <article> around a <shreddit-post>.
 [[batch.layouts]]

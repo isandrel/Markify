@@ -1,5 +1,5 @@
 import { downloadZip } from 'client-zip';
-import { applyFilenameTemplate } from '@markify/core';
+import { applyFilenameTemplate, stopsBatch } from '@markify/core';
 import type { FilenameContext } from '@markify/core';
 import { getDownloadHistory, markManyAsDownloaded, updateStatus, type DownloadRecord } from '../utils/download-history';
 
@@ -154,6 +154,16 @@ export class BatchDownloadManager {
         checkbox.style.cssText = 'width:18px;height:18px;margin:0;cursor:pointer;';
         checkbox.checked = this.selected.has(row.id);
         for (const event of ['click', 'pointerdown', 'keydown']) wrapper.addEventListener(event, e => e.stopPropagation());
+        if (row.link === row.element) {
+            // Inside a link, a click would also open it. Cancelling the click undoes the
+            // tick too, so set it again once the browser has done that.
+            wrapper.addEventListener('click', e => {
+                e.preventDefault();
+                if (e.target !== checkbox) return;
+                const next = checkbox.checked;
+                setTimeout(() => { checkbox.checked = next; checkbox.dispatchEvent(new Event('change')); });
+            });
+        }
         checkbox.addEventListener('change', e => {
             e.stopPropagation();
             if (this.running || !this.active()) { checkbox.checked = this.selected.has(row.id); return; }
@@ -277,6 +287,8 @@ export class BatchDownloadManager {
                 } catch (error) {
                     if (!active()) return;
                     failures.push(`${item.title}: ${error instanceof Error ? error.message : String(error)}`);
+                    // Rate limit or human check: keep what is done, ask for nothing more.
+                    if (stopsBatch(error)) break;
                 }
                 if (index < items.length - 1) await this.services.delay(this.abort.signal);
             }

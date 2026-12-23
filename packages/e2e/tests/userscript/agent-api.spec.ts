@@ -6,7 +6,7 @@
 import type { Page } from '@playwright/test';
 import { parse as parseYaml } from 'yaml';
 import { test, expect, type MarkifyBrowser } from '../../support/harness';
-import { LINUXDO, P3A, discoverFeed } from '../../fixtures';
+import { LINUXDO, P3A, P3A_API, discoverFeed } from '../../fixtures';
 
 const TOKEN = `mfy_${'ab'.repeat(16)}`;
 const KEY = 'markify_agent_api_v1';
@@ -90,6 +90,24 @@ test.describe('AI console API (window.markify)', () => {
         expect(zip.files['1001 - Offer 比较- Google vs Meta.md']).toContain('# Offer 比较: Google vs Meta');
         await expect.poll(() => Object.keys(markify.store.get('markify_download_history') as object).sort())
             .toEqual(['1point3acres:1001', '1point3acres:1002', '1point3acres:1007']);
+    });
+
+    test('reports what an export holds, resumes a batch from the history, and stops at a rate limit', async ({ markify, page }) => {
+        enable(markify, '1point3acres');
+        markify.store.set('markify_download_history', { '1point3acres:1002': { id: '1002', site: '1point3acres', title: 'Visa timeline 2026', downloadedAt: '2026-01-01T00:00:00.000Z', type: 'single' } });
+        await markify.open(`${P3A}/home/favorite`);
+        const form = (await agent(page, TOKEN, 'export', 1023)).value;
+        expect(form.markdown).toContain('- **面试类别**：Onsite\n- **公司名称**：acme');
+        expect(form.markdown).toContain('nums\\[0\\], see \\[Acme 店面\\]');
+        expect(form.report).toEqual({ complete: true, posts: 0, replies: 0, pages: 0, missing: [] });
+        // The fixture's second attachment has no address, so this one is not complete.
+        expect((await agent(page, TOKEN, 'export', 1001)).value.report).toMatchObject({ complete: false, posts: 25, replies: 5, missing: [{ part: 'attachments', count: 1 }] });
+
+        const { value } = await agent(page, TOKEN, 'exportMany', ['1002', '1010', '1024', '1016'], { markdown: false });
+        expect(value.results.map((item: { id: string; skipped?: boolean; ok: boolean }) => [item.id, item.ok, !!item.skipped])).toEqual([['1002', true, true], ['1010', true, false], ['1024', false, false]]);
+        expect(value.results[1].markdown).toBeUndefined();
+        expect(value.stopped).toMatchObject({ code: 'RATE_LIMITED', remaining: ['1024', '1016'] });
+        expect(markify.apiRequests(P3A_API).some(request => /\/home-threads\/(1002|1016)\b/.test(request.url))).toBe(false);
     });
 
     test('turning it off revokes the token for clients already connected', async ({ markify, page }) => {
