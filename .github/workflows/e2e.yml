@@ -41,6 +41,22 @@ jobs:
         env:
           CI: "true"
 
+      # The built script of the tested commit, for trying it without installing the workspace. The
+      # dist folder also holds earlier versions, so the file is named by the current one.
+      - name: Find the built userscript
+        if: github.event_name != 'pull_request'
+        id: userscript
+        run: echo "path=packages/userscript/dist/markify-v$(jq -r .version package.json).user.js" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the built userscript
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: markify-userscript
+          path: ${{ steps.userscript.outputs.path }}
+          retention-days: 7
+          if-no-files-found: error
+
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v7.0.2
