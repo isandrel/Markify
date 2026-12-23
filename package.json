@@ -20,7 +20,7 @@
     "stage:release": "bun run scripts/stage-release.ts"
   },
   "devDependencies": {
-    "nx": "^22.5.4",
-    "@nx/js": "^22.5.4"
+    "nx": "^24.1.1",
+    "@nx/js": "^24.1.1"
   }
 }

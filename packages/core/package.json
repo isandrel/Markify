@@ -20,8 +20,8 @@
     "./config/disk": "./src/config/disk.ts"
   },
   "dependencies": {
-    "@bbob/html": "^4.3.1",
-    "@bbob/preset-html5": "^4.3.1",
+    "@bbob/html": "^4.5.0",
+    "@bbob/preset-html5": "^4.5.0",
     "@iarna/toml": "^2.2.5",
     "turndown": "^7.2.2",
     "zod": "^4"

@@ -73,3 +73,9 @@ The `dependency-review` job blocks a pull request that adds a dependency with a 
 ## Release
 
 The tag workflow runs the full validation/build chain, checks every package version against `config/package.toml`, stages the versioned and stable artifacts, and publishes the versioned userscript. Publishing, tagging, and pushing are separate release actions; local development only builds and stages files.
+
+Each released userscript carries a signed build attestation. To check that a downloaded file came from this repository's release workflow:
+
+```bash
+gh attestation verify markify-v<version>.user.js --repo isandrel/Markify
+```
