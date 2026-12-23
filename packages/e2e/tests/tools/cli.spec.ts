@@ -3,9 +3,9 @@ import { join } from 'node:path';
 import { test, expect } from '@playwright/test';
 import { blogArticle, BLOG, JINA, LINUXDO, P3A, P3A_API, P3A_INSTANT, USCF, V2EX } from '../../fixtures';
 import { runCli, serve, tempDir } from '../../support/processes';
-import { repoRoot, version } from '../../support/harness';
+import { version } from '../../support/harness';
 
-const UA = readFileSync(join(repoRoot, 'config/notifications.toml'), 'utf8').match(/^user_agent\s*=\s*"(.+)"/m)![1];
+const UA = `Markify/${version} (+https://github.com/isandrel/Markify)`;
 
 test.describe('markify CLI', () => {
     test('version, help and unknown commands', async () => {
@@ -54,7 +54,8 @@ test.describe('markify CLI', () => {
         const api = result.requests.filter(r => r.url.startsWith(P3A_API));
         // Thread, two comment pages, and the nested replies of one post.
         expect(api).toHaveLength(4);
-        expect(api.every(r => r.headers['user-agent'] === UA)).toBe(true);
+        // The page and the API alike: the CLI says what it is.
+        expect(result.requests.every(r => r.headers['user-agent'] === UA)).toBe(true);
         expect(result.requests.some(r => r.url.startsWith(JINA))).toBe(false);
     });
 
@@ -153,6 +154,18 @@ test.describe('markify CLI', () => {
             expect(markdown).toContain('[the spec](https://example.org/spec)');
             for (const removed of ['Site navigation', 'Footer links', 'script content']) expect(markdown).not.toContain(removed);
             expect(result.requests.some(r => r.url.startsWith(JINA))).toBe(false);
+        } finally {
+            await server.close();
+        }
+    });
+
+    test('a page the site does not give is reported, never converted', async () => {
+        const server = await serve({});
+        try {
+            const result = await runCli(['convert', `${server.url}/refused`, '-s', 'dom-only']);
+            expect(result.status).toBe(1);
+            expect(result.stderr).toContain(`HTTP 404: the site did not give this page to ${UA}`);
+            expect(result.stdout).toBe('');
         } finally {
             await server.close();
         }

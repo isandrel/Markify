@@ -12,24 +12,14 @@
  */
 
 import { convert, listAdapters, hasSiteApi, getConfig, setConfig, routeLogsToStderr } from '@markify/core';
-import type { HttpFetcher, ConvertStrategy } from '@markify/core';
-import { buildHeaders, responseText } from '@markify/core/utils/http';
+import type { ConvertStrategy, MinimalDocument } from '@markify/core';
+import { fetchPage, pauseBetweenRequests, toolFetcher } from '@markify/core/utils/http';
 import { loadConfigFromDisk } from '@markify/core/config/disk';
 
 routeLogsToStderr();
 setConfig(loadConfigFromDisk());
 
 const VERSION = String((getConfig().package as { package?: { version?: string } } | undefined)?.package?.version ?? 'unknown');
-
-// ─── HTTP fetcher with real User-Agent ───────────────────────────────
-
-const cliFetcher: HttpFetcher = {
-    get: async (url: string, opts?: { headers?: Record<string, string> }) => {
-        const headers = buildHeaders(opts?.headers);
-        const res = await fetch(url, { headers });
-        return { status: res.status, ok: res.ok, text: await responseText(res) };
-    },
-};
 
 // ─── Helpers ─────────────────────────────────────────────────────────
 
@@ -40,6 +30,17 @@ function cyan(s: string): string { return `\x1b[36m${s}\x1b[0m`; }
 function yellow(s: string): string { return `\x1b[33m${s}\x1b[0m`; }
 
 function stderr(...args: unknown[]): void { console.error(...args); }
+
+/** The parsed page for conversion. A refusal is shown at once; a site API or the reader may still have the content. */
+async function loadPage(url: string): Promise<{ document?: MinimalDocument; pageRefusal?: Error }> {
+    const { html, refusal } = await fetchPage(url);
+    if (html === undefined) {
+        stderr(yellow(`! ${refusal?.message}`));
+        return { pageRefusal: refusal };
+    }
+    const { parseHTML } = await import('linkedom');
+    return { document: parseHTML(html).document as unknown as MinimalDocument };
+}
 
 function hasFlag(args: string[], ...flags: string[]): boolean {
     return flags.some(f => args.includes(f));
@@ -166,22 +167,15 @@ async function runConvert(args: string[]): Promise<void> {
     }
 
     // Pre-fetch HTML for DOM-based strategies
-    let document: unknown = undefined;
-    if (strategy === 'dom-only' || strategy === 'api-first') {
-        if (strategy === 'dom-only') stderr(dim('Fetching HTML for DOM parsing...'));
-        const { parseHTML } = await import('linkedom');
-        const response = await fetch(url);
-        const html = await responseText(response);
-        const parsed = parseHTML(html);
-        document = parsed.document;
-    }
+    if (strategy === 'dom-only') stderr(dim('Fetching HTML for DOM parsing...'));
+    const page = strategy === 'api-only' ? {} : await loadPage(url);
 
     const result = await convert({
         url,
-        document: document as import('@markify/core').MinimalDocument | undefined,
+        ...page,
         adapterName,
         includeFrontmatter,
-        fetcher: cliFetcher,
+        fetcher: toolFetcher,
         strategy,
         readerConfig: { jinaToken },
     });
@@ -207,7 +201,7 @@ ${bold('USAGE')}
   ${cyan('markify batch')} <url1> <url2> ... [options]
 
 ${bold('DESCRIPTION')}
-  Converts multiple URLs in sequence with human-like delays between
+  Converts multiple URLs in sequence with a pause between
   requests. Each URL is saved to a separate .md file.
 
 ${bold('OPTIONS')}
@@ -230,8 +224,6 @@ async function runBatch(args: string[]): Promise<void> {
         showBatchHelp();
         return;
     }
-
-    const { humanDelay } = await import('@markify/core/utils/http');
 
     const outputDir = getFlagValue(args, '-d', '--dir') ?? '.';
     const jinaToken = getFlagValue(args, '--jina-token');
@@ -275,19 +267,13 @@ async function runBatch(args: string[]): Promise<void> {
         stderr(`\n${dim(`[${i + 1}/${urls.length}]`)} ${cyan(url)}`);
 
         try {
-            let document: unknown = undefined;
-            if (strategy === 'dom-only' || strategy === 'api-first') {
-                const { parseHTML } = await import('linkedom');
-                const response = await fetch(url);
-                const html = await responseText(response);
-                document = parseHTML(html).document;
-            }
+            const page = strategy === 'api-only' ? {} : await loadPage(url);
 
             const result = await convert({
                 url,
-                document: document as import('@markify/core').MinimalDocument | undefined,
+                ...page,
                 includeFrontmatter,
-                fetcher: cliFetcher,
+                fetcher: toolFetcher,
                 strategy,
                 readerConfig: { jinaToken },
             });
@@ -303,9 +289,9 @@ async function runBatch(args: string[]): Promise<void> {
             failed++;
         }
 
-        // Human-like delay between requests (skip after last)
+        // Pause between requests (skip after last)
         if (i < urls.length - 1) {
-            const waited = await humanDelay({ min_ms: 1000, max_ms: 3000, jitter: 0.25 });
+            const waited = await pauseBetweenRequests({ min_ms: 1000, max_ms: 3000, jitter: 0.25 });
             stderr(dim(`  ⏳ ${waited}ms delay`));
         }
     }

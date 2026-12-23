@@ -24,24 +24,14 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { convert, listAdapters, hasSiteApi, getConfig, setConfig, routeLogsToStderr } from '@markify/core';
-import type { HttpFetcher, MinimalDocument } from '@markify/core';
-import { buildHeaders, humanDelay, responseText } from '@markify/core/utils/http';
+import type { MinimalDocument } from '@markify/core';
+import { fetchPage, pauseBetweenRequests, toolFetcher } from '@markify/core/utils/http';
 import { loadConfigFromDisk } from '@markify/core/config/disk';
 import type { AdapterConfig } from '@markify/core';
 import { BrowserBridge, BrowserError, parseTokens } from './browser';
 
 routeLogsToStderr();
 setConfig(loadConfigFromDisk());
-
-// ─── HTTP fetcher with real User-Agent ───────────────────────────────
-
-const mcpFetcher: HttpFetcher = {
-    get: async (url: string, opts?: { headers?: Record<string, string> }) => {
-        const headers = buildHeaders(opts?.headers);
-        const res = await fetch(url, { headers });
-        return { status: res.status, ok: res.ok, text: await responseText(res) };
-    },
-};
 
 // ─── Server setup ────────────────────────────────────────────────────
 
@@ -57,13 +47,11 @@ const server = new McpServer({
 
 // ─── Helper: parse HTML for DOM-based conversion ─────────────────────
 
-async function parseUrl(url: string): Promise<MinimalDocument | undefined> {
+async function loadPage(url: string): Promise<{ document?: MinimalDocument; pageRefusal?: Error }> {
+    const { html, refusal } = await fetchPage(url);
+    if (html === undefined) return { pageRefusal: refusal };
     const { parseHTML } = await import('linkedom');
-    const headers = buildHeaders();
-    const response = await fetch(url, { headers });
-    const html = await responseText(response);
-    const parsed = parseHTML(html);
-    return parsed.document as unknown as MinimalDocument;
+    return { document: parseHTML(html).document as unknown as MinimalDocument };
 }
 
 // ─── Tool: convert_url ──────────────────────────────────────────────
@@ -104,17 +92,14 @@ server.tool(
     },
     async ({ url, adapter, include_frontmatter, strategy }) => {
         try {
-            let document: MinimalDocument | undefined;
-            if (strategy === 'dom-only' || strategy === 'api-first') {
-                document = await parseUrl(url);
-            }
+            const page = strategy === 'api-only' ? {} : await loadPage(url);
 
             const result = await convert({
                 url,
-                document,
+                ...page,
                 adapterName: adapter,
                 includeFrontmatter: include_frontmatter,
-                fetcher: mcpFetcher,
+                fetcher: toolFetcher,
                 strategy,
                 readerConfig: { jinaToken: process.env.JINA_TOKEN },
             });
@@ -174,7 +159,7 @@ server.tool(
                 url: url ?? 'about:blank',
                 document: document as unknown as MinimalDocument,
                 includeFrontmatter: true,
-                fetcher: mcpFetcher,
+                fetcher: toolFetcher,
                 strategy: 'dom-only',
             });
 
@@ -197,7 +182,7 @@ server.tool(
     'batch_convert',
     'Convert multiple URLs to Obsidian Markdown in a single call.\n\n' +
     'Each URL is converted independently using the api-first strategy. ' +
-    'Results include per-URL metadata and content. Human-like delays are ' +
+    'Results include per-URL metadata and content. Pauses are ' +
     'applied between requests to avoid rate limiting.\n\n' +
     'Use this when you need to:\n' +
     '- Archive multiple articles at once\n' +
@@ -218,14 +203,13 @@ server.tool(
         for (let i = 0; i < urls.length; i++) {
             const url = urls[i];
             try {
-                let document: MinimalDocument | undefined;
-                try { document = await parseUrl(url); } catch { /* fallback */ }
+                const page = await loadPage(url).catch((error: Error) => ({ pageRefusal: error }));
 
                 const result = await convert({
                     url,
-                    document,
+                    ...page,
                     includeFrontmatter: include_frontmatter,
-                    fetcher: mcpFetcher,
+                    fetcher: toolFetcher,
                     strategy: 'api-first',
                     readerConfig: { jinaToken: process.env.JINA_TOKEN },
                 });
@@ -241,9 +225,9 @@ server.tool(
                 results.push(`## ${i + 1}. Error: ${url}\n${message}\n\n---\n`);
             }
 
-            // Human-like delay between requests (skip after last)
+            // Pause between requests (skip after last)
             if (i < urls.length - 1) {
-                await humanDelay({ min_ms: 1000, max_ms: 3000, jitter: 0.25 });
+                await pauseBetweenRequests({ min_ms: 1000, max_ms: 3000, jitter: 0.25 });
             }
         }
 

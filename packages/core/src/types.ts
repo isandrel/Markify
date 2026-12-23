@@ -95,6 +95,9 @@ export interface ConvertOptions {
     strategy?: ConvertStrategy;
     /** Jina Reader configuration (token, selectors, etc.) */
     readerConfig?: import('./reader').ReaderConfig;
+
+    /** Why there is no `document`: reported when no other way gives the content. */
+    pageRefusal?: Error;
 }
 
 /**

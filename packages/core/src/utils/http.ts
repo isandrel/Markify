@@ -1,92 +1,52 @@
-/**
- * Human-like request behavior — randomized delays and realistic User-Agent
- *
- * Makes automated requests less detectable by:
- * - Using the real browser UA (userscript) or a realistic UA from config (CLI/MCP)
- * - Adding random jitter to delays (e.g., 500-1500ms instead of flat 1000ms)
- * - Supporting configurable delay ranges via TOML
- */
-
-// ─── User-Agent ──────────────────────────────────────────────────────
+/** Requests of the CLI and MCP server: they say what they are, pause between pages, and report a refusal as it is. */
+import { ConversionError } from '../errors';
+import type { HttpFetcher } from '../types';
 
 /**
- * Get a User-Agent string that looks like a real browser.
- *
- * Priority:
- *   1. Explicit override (from adapter TOML http.user_agent)
- *   2. Real browser UA (navigator.userAgent — userscript runs in an actual browser)
- *   3. Global config UA from notifications.toml [http] user_agent (CLI/MCP)
- *
- * NEVER returns a bot-like or framework-identifying UA string.
- * The TOML config (notifications.toml) ships with a real Chrome UA as default.
+ * The User-Agent to send: the caller's own, else the browser's when running inside
+ * one (userscript), else `[http] user_agent` of notifications.toml, which names Markify.
  */
 export function getUserAgent(override?: string): string {
-    // 1. Explicit override from caller (adapter-specific TOML http.user_agent)
     if (override) return override;
 
-    // 2. Real browser UA (userscript — this IS the real thing). Bun and Node also
-    //    define navigator ("Bun/1.x", "Node.js/22"), so require a DOM as well.
+    // Bun and Node also define navigator ("Bun/1.x", "Node.js/22"), so require a DOM as well.
     const nav = (globalThis as Record<string, unknown>).navigator as { userAgent?: string } | undefined;
     if (nav?.userAgent && typeof (globalThis as Record<string, unknown>).document !== 'undefined') {
         return nav.userAgent;
     }
 
-    // 3. Read from global config (CLI/MCP loads from notifications.toml [http] section)
     try {
-        // Lazy import to avoid circular deps — config.ts loads TOML from disk
-        const { getConfig } = require('../config');
-        const config = getConfig();
-        const ua = (config as Record<string, unknown>)?.notifications as Record<string, unknown> | undefined;
-        const httpConfig = (ua?.http ?? config?.http) as Record<string, string> | undefined;
-        if (httpConfig?.user_agent) {
-            return httpConfig.user_agent;
-        }
+        // Lazy, because config.ts reaches this module through the adapters.
+        const { getConfig, interpolate } = require('../config') as typeof import('../config');
+        const config = getConfig() as {
+            notifications?: { http?: { user_agent?: string } };
+            package?: { package?: Record<string, string> };
+        };
+        const template = config.notifications?.http?.user_agent;
+        if (template) return interpolate(template, config.package?.package ?? {});
     } catch {
-        // Config not available yet — fall through
+        // Config not loaded: the name alone is still true.
     }
-
-    // 4. Last resort — still a real-looking UA, never "Markify/x.y.z"
-    return 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+    return 'Markify';
 }
 
-// ─── Human-like delays ───────────────────────────────────────────────
-
 export interface DelayConfig {
-    /** Minimum delay in ms (default: 800) */
+    /** Shortest pause in ms (default: 800) */
     min_ms?: number;
-    /** Maximum delay in ms (default: 2500) */
+    /** Longest pause in ms (default: 2500) */
     max_ms?: number;
-    /** Add extra jitter: ±percentage (default: 0.2 = ±20%) */
+    /** Extra spread: ±share of the pause (default: 0.2 = ±20%) */
     jitter?: number;
 }
 
-/**
- * Sleep for a human-like randomized duration.
- *
- * Instead of a fixed delay, uses a random value between min and max,
- * with optional jitter. This mimics natural reading/clicking patterns.
- *
- * @param config - Delay range configuration
- * @returns The actual delay used (in ms)
- */
-export async function humanDelay(config?: DelayConfig): Promise<number> {
+/** Pause between two requests, so a batch does not load a site. Returns the pause in ms. */
+export async function pauseBetweenRequests(config?: DelayConfig): Promise<number> {
     const min = config?.min_ms ?? 800;
     const max = config?.max_ms ?? 2500;
     const jitter = config?.jitter ?? 0.2;
-
-    // Base delay: random between min and max
-    let delay = min + Math.random() * (max - min);
-
-    // Apply jitter
-    if (jitter > 0) {
-        const jitterAmount = delay * jitter;
-        delay += (Math.random() - 0.5) * 2 * jitterAmount;
-    }
-
-    // Ensure we don't go below a reasonable minimum
-    delay = Math.max(200, Math.round(delay));
-
-    await new Promise(resolve => setTimeout(resolve, delay));
+    const base = min + Math.random() * (max - min);
+    const delay = Math.max(200, Math.round(base + (Math.random() - 0.5) * 2 * base * jitter));
+    await sleep(delay);
     return delay;
 }
 
@@ -98,7 +58,7 @@ export async function sleep(ms: number): Promise<void> {
 }
 
 /**
- * Build common request headers with a real User-Agent.
+ * Build common request headers with the User-Agent.
  * Merges with any existing headers.
  *
  * @param existing - Headers to merge with
@@ -129,4 +89,20 @@ export async function responseText(response: { headers: { get(name: string): str
     // GB2312 and GBK pages often use characters only GB18030 names.
     if (charset === 'gb2312' || charset === 'gbk') charset = 'gb18030';
     try { return new TextDecoder(charset).decode(bytes); } catch { return new TextDecoder('utf-8').decode(bytes); }
+}
+
+/** Transport of the CLI and MCP server. */
+export const toolFetcher: HttpFetcher = {
+    async get(url, options) {
+        const response = await fetch(url, { headers: buildHeaders(options?.headers), signal: options?.signal });
+        return { status: response.status, ok: response.ok, text: await responseText(response) };
+    },
+};
+
+/** The page itself, or why the site did not give it. An error page is never taken for the content. */
+export async function fetchPage(url: string): Promise<{ html?: string; refusal?: ConversionError }> {
+    const { ok, status, text } = await toolFetcher.get(url);
+    if (ok) return { html: text };
+    const code = status === 429 ? 'RATE_LIMITED' : status === 401 || status === 403 ? 'ACCESS_DENIED' : 'HTTP_ERROR';
+    return { refusal: new ConversionError(code, `HTTP ${status}: the site did not give this page to ${getUserAgent()}`, { stage: 'page', status }) };
 }

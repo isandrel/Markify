@@ -83,5 +83,5 @@ export type { FilenameContext } from './utils/filename';
 
 export { Logger, LogLevel, logger, batchLogger, adapterLogger, routeLogsToStderr } from './utils/logger';
 
-export { getUserAgent, humanDelay, sleep, buildHeaders, responseText } from './utils/http';
+export { getUserAgent, pauseBetweenRequests, sleep, buildHeaders, responseText, toolFetcher, fetchPage } from './utils/http';
 export type { DelayConfig } from './utils/http';

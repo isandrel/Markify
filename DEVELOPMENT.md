@@ -35,6 +35,7 @@ Each `config/adapters/*.toml` file is a validated profile. It declares:
 - a typed protocol engine (`forum-json`, `discourse-raw`, `v2ex-api`, `reddit-json` or `discuz-html`);
 - endpoint templates, field paths, response checks, pagination, and delays;
 - runtime polling/debounce/timeout values, the pause between two threads of a batch, and export filename templates;
+- the User-Agent of the CLI and MCP server (`[http] user_agent` in `config/notifications.toml`). It names Markify; keep it honest, and let a site that refuses it be reported as such;
 - `http.challenge_markers`, texts of the site's human-check page. Meeting one, or HTTP 429, ends the export with `CHALLENGE` or `RATE_LIMITED`, and `stopsBatch()` ends any batch.
 
 A `forum-json` profile can also map, all optional:
