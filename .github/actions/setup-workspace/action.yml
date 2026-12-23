@@ -1,0 +1,39 @@
+name: Set up workspace
+description: >-
+  Installs Bun and the dependencies in bun.lock and, when asked, Chromium for the end-to-end tests.
+  Run actions/checkout first: a local action is read from the checked-out repository.
+
+inputs:
+  chromium:
+    description: Also install the Chromium build that the workspace's Playwright uses.
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Bun
+      uses: oven-sh/setup-bun@v2
+      with:
+        bun-version: latest
+
+    - name: Install dependencies
+      shell: bash
+      run: bun install --frozen-lockfile
+
+    # Playwright's --with-deps runs apt-get, which has no time limit of its own: a stalled package
+    # mirror held test runs here for 5 to 8 minutes. This makes apt give up and try again.
+    - name: Time out stalled package mirrors
+      if: inputs.chromium == 'true' && runner.environment == 'github-hosted'
+      shell: bash
+      run: |
+        printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::Timeout "30";' \
+          'Acquire::https::Timeout "30";' |
+          sudo tee /etc/apt/apt.conf.d/99-stalled-mirror-timeout > /dev/null
+
+    # Self-hosted machines may lack sudo; they only need the browser itself.
+    - name: Install Chromium for Playwright
+      if: inputs.chromium == 'true'
+      shell: bash
+      working-directory: packages/e2e
+      run: ./node_modules/.bin/playwright install ${{ runner.environment == 'github-hosted' && '--with-deps' || '' }} chromium
