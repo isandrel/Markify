@@ -128,6 +128,16 @@ Setup:
 
 The server finds Chrome by itself. To point it somewhere else, set `MARKIFY_BROWSER` to `http://127.0.0.1:<port>` or a `ws://` DevTools URL. Keep a tab of the site open; listings need a listing tab. When a tool fails, its message starts with a code (`NO_BROWSER`, `NO_TAB`, `NO_TOKEN`, `DISABLED`, `UNAUTHORIZED`) and says what to do.
 
+## Watch mode: save threads before they move
+
+On US Card Forum, hot and glitch threads can move to the members-only Lounge within hours. Watch mode saves them first. It is **off by default**: open the Tampermonkey menu there, choose **👁️ Watch**, and keep a tab of the site open.
+
+Every 60 minutes it reads the topic list once and saves, at most five at a time, the topics a rule picks: a title or tag that mentions the Lounge or a glitch, or more than 100 posts within three days. A saved topic is saved again after 20 new replies; `markify file` then updates its note. Each round is one ZIP. Chrome may ask once whether the site may download several files.
+
+It stops at the first rate limit or human check, says so, and stays off until you turn it on again. It cannot see what a title does not say, and a topic can still move between two rounds.
+
+The interval, limits and rules are in the `[watch]` section of `config/adapters/uscardforum.toml`, and can be changed per user with **📥 Import Configuration** (`sites.uscardforum.watch`). `status()` of `window.markify` reports what the last round did.
+
 ## Configuration
 
 All configuration is in the `config/` directory:

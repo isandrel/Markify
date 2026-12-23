@@ -19,6 +19,8 @@ export interface DiscourseTopic {
     author?: string;
     /** Last post time (listing rows and last_posted_at); defaults to 2026-02-02. */
     updated?: string;
+    /** Creation time in the topic list; defaults to long ago. */
+    created?: string;
 }
 
 export interface DiscourseSpec {
@@ -95,6 +97,7 @@ export function discourseSite(spec: DiscourseSpec): FakeSite {
         if (url.pathname === '/latest.json') {
             return json({ topic_list: { topics: spec.latest.map(id => ({
                 id: Number(id), title: spec.topics[id].title, slug: slug(spec.topics[id].title), posts_count: spec.topics[id].pages.length * 20,
+                created_at: spec.topics[id].created ?? '2026-02-01T08:00:00.000Z', views: 321, like_count: 12,
                 pinned: false, closed: false, archived: false,
                 tags: spec.tag.ids.includes(id) ? [spec.tag.name] : [],
                 last_posted_at: spec.topics[id].updated ?? DEFAULT_UPDATED,

@@ -32,6 +32,7 @@ import { ProfileBatchCapability } from './adapters/profile-batch';
 import { BatchDownloadManager, initiateDownload } from './batch/BatchDownloadManager';
 import { clearHistory, clearSiteHistory, configureHistoryProfiles, exportHistory, getDownloadHistory, importHistory, isHistoryBackup, markAsDownloaded, markManyAsDownloaded, recordCheck, removeDownload, type ThreadSnapshot } from './utils/download-history';
 import { AGENT_API_STORAGE_KEY, createAgentApi, installAgentApi, newAgentToken, normalizeAgentSettings, type AgentHost } from './agent-api';
+import { WATCH_STORAGE_KEY, isDue, runWatchRound, type WatchState } from './watch';
 import { downloadZip } from 'client-zip';
 
 // Global button references for progress updates
@@ -506,6 +507,11 @@ const agentHost: AgentHost = {
         return (await getDownloadHistory()).filter(record => record.site === siteId)
             .map(({ id, title, downloadedAt, type }) => ({ id, title, downloadedAt, type }));
     },
+    async watch() {
+        const profile = currentProfile();
+        if (!profile?.watch) return null;
+        return { enabled: profile.watch.enabled, intervalMinutes: profile.watch.interval_minutes, ...(await loadWatch())[profile.site.id] };
+    },
     async changed(id) {
         const profile = currentProfile()!;
         const status = await recordCheck(id, profile.site.id, await fetchThreadState(id, createProfileFetcher(profile), profile));
@@ -568,6 +574,48 @@ async function agentApiMenu(action: 'token' | 'disable', profile: AdapterConfig 
         title: 'Markify',
         timeout: 6000,
     });
+}
+
+const loadWatch = async () => (await GM.getValue(WATCH_STORAGE_KEY, {})) as Record<string, WatchState>;
+const storeWatch = async (siteId: string, state: WatchState | undefined) => GM.setValue(WATCH_STORAGE_KEY, { ...await loadWatch(), [siteId]: state });
+
+/** Turns watch mode on or off for a site. Turning it on starts a round after the reload and clears an earlier stop. */
+async function toggleWatch(profile: AdapterConfig): Promise<void> {
+    const enabled = !profile.watch?.enabled;
+    const overrides = await loadOverrides();
+    const site = overrides.sites[profile.site.id];
+    await saveOverrides({ ...overrides, sites: { ...overrides.sites, [profile.site.id]: { ...site, watch: { ...site?.watch, enabled } } } });
+    if (enabled) await storeWatch(profile.site.id, {});
+    GM.notification({
+        text: formatMessage(enabled ? notifications.messages.watch_on : notifications.messages.watch_off, { site: profile.site.name, minutes: profile.watch?.interval_minutes }),
+        title: pkg.package.strings.app_title, timeout: notifications.timeouts.long,
+    });
+    window.location.reload();
+}
+
+/** Looks once a minute whether a round is due. One tab of the site at a time does it. */
+function startWatch(profile: AdapterConfig): void {
+    const watch = profile.watch;
+    if (!watch?.enabled) return;
+    const site = profile.site.id;
+    const signal = new AbortController().signal;
+    const load = async () => (await loadWatch())[site] ?? {};
+    const tick = () => navigator.locks.request(`${WATCH_STORAGE_KEY}:${site}`, { ifAvailable: true }, async lock => {
+        if (!lock || !isDue(await load(), watch.interval_minutes, Date.now())) return;
+        const state = await runWatchRound(profile, {
+            fetcher: createProfileFetcher(profile),
+            history: async () => (await getDownloadHistory()).filter(record => record.site === site),
+            export: (hit, abort) => agentHost.exportThread(threadUrl(profile, hit.id)!, { title: hit.title, download: false, signal: abort }),
+            save: async items => { await agentHost.downloadZip(items); },
+            delay: abort => configuredBatchDelay(abort, profile),
+            load, store: state => storeWatch(site, state).then(() => undefined), now: Date.now,
+        }, signal);
+        const text = state.stopped ? formatMessage(notifications.messages.watch_stopped, { site: profile.site.name, reason: state.stopped.message })
+            : state.saved?.length ? formatMessage(notifications.messages.watch_saved, { site: profile.site.name, count: state.saved.length, titles: state.saved.map(item => item.title).join(', ') }) : '';
+        if (text) GM.notification({ text, title: pkg.package.strings.app_title, timeout: notifications.timeouts.long });
+    }).catch(error => console.error('[Markify] Watch round failed', error));
+    void tick();
+    setInterval(() => void tick(), 60_000);
 }
 
 /** A thread's canonical URL on its site, from the profile's source_url template. */
@@ -735,6 +783,7 @@ function openSettings(): Promise<void> {
     GM.registerMenuCommand('🤖 AI Console API: turn off and revoke token (this site)', () => agentApiMenu('disable'));
     const agentSite = currentProfile();
     if (agentSite && await agentHost.token(agentSite.site.id)) installAgentApiOnce();
+    if (agentSite?.watch) GM.registerMenuCommand(agentSite.watch.enabled ? pkg.package.menu.watch_off : pkg.package.menu.watch_on, () => toggleWatch(agentSite));
 
     // Create download button
     await createDownloadButton();
@@ -750,6 +799,7 @@ function openSettings(): Promise<void> {
         onError: error => console.error('[Markify] Route classification failed', error),
     });
     navigation.start();
+    if (agentSite) startWatch(agentSite);
 
     console.log('[Markify] Ready! Click the button to download this page as Markdown.');
     console.log('[Markify] Right-click the button to copy to clipboard instead.');

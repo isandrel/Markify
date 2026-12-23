@@ -72,6 +72,38 @@ batch_max_ms = 6000
 [http]
 challenge_markers = ["Just a moment", "cf-challenge"]
 
+# Watch mode, off until turned on from the Tampermonkey menu. Hot and glitch threads can
+# move to the members-only Lounge within hours. Every round reads the list once and opens
+# only the threads a rule picks. A rule matches when all of its conditions hold.
+[watch]
+list_endpoint    = "{base_url}/latest.json"
+items            = "topic_list.topics"
+interval_minutes = 60
+max_saves        = 5              # Threads saved per round
+min_new_replies  = 20             # Before a saved thread is saved again
+
+[watch.fields]
+id      = "id"
+title   = "title"
+replies = "posts_count"
+views   = "views"
+likes   = "like_count"
+created = "created_at"
+tags    = "tags"
+
+[[watch.rules]]
+name = "lounge"
+text = 'lounge|休息室|低调|闷声|速删|阅后即焚'
+
+[[watch.rules]]
+name = "glitch"
+text = '\bbug\b|glitch|(?:price|pricing) (?:error|mistake)|(?:错|标错)价|神价|漏洞'
+
+[[watch.rules]]
+name          = "hot"
+min_replies   = 100
+max_age_hours = 72
+
 [batch]
 label_selector = "h1"
 

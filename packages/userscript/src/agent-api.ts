@@ -89,6 +89,8 @@ export interface AgentHost {
     /** Rows of the current listing page, or null when the page is not a listing. */
     listRows(): Promise<AgentItem[] | null>;
     history(siteId: string): Promise<{ id: string; title: string; downloadedAt: string; type: string }[]>;
+    /** Watch mode on this site: whether it is on, how often it looks, and what the last round did. Null when the site has none. */
+    watch(): Promise<Record<string, unknown> | null>;
     /** One light request: whether a saved thread has new activity since it was saved. */
     changed(id: string): Promise<boolean>;
     /** Downloads a ZIP named like a batch download, records history, returns the archive name. */
@@ -175,7 +177,7 @@ export function createAgentApi(host: AgentHost) {
     const commands: Command[] = [
         {
             name: 'status',
-            description: 'Where the browser is: site, page kind (thread, listing, entry) and thread id, plus the API version.',
+            description: 'Where the browser is: site, page kind (thread, listing, entry) and thread id, plus the API version and, where the site has it, watch mode: on or off, and what its last round saved or why it stopped.',
             input: { type: 'object', properties: {}, additionalProperties: false },
             async run() {
                 const profile = host.profile();
@@ -185,6 +187,7 @@ export function createAgentApi(host: AgentHost) {
                     version: host.version, url: host.location(),
                     site: profile ? { id: profile.site.id, name: profile.site.name } : null,
                     page: route ? { kind: route.kind, route: route.name, id: route.id ?? null } : null,
+                    watch: profile ? await host.watch() : null,
                 };
             },
         },
