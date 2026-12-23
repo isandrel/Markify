@@ -1,0 +1,20 @@
+# Which dependency changes block a pull request, read by the `dependency-review` job in
+# workflows/e2e.yml. Options: https://github.com/actions/dependency-review-action#configuration-options
+fail-on-severity: high
+
+# MPL-2.0 is for build tools such as Lightning CSS, which Vite uses; it covers changes to their own
+# files only. A package whose license GitHub cannot read is reported but does not block.
+allow-licenses:
+  - MIT
+  - MIT-0
+  - Apache-2.0
+  - BSD-2-Clause
+  - BSD-3-Clause
+  - ISC
+  - 0BSD
+  - Unlicense
+  - CC0-1.0
+  - CC-BY-4.0
+  - Python-2.0
+  - BlueOak-1.0.0
+  - MPL-2.0

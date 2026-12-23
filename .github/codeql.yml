@@ -1,0 +1,10 @@
+# What CodeQL scans, read by workflows/codeql.yml.
+name: Markify CodeQL
+
+# Beyond the default queries: more security checks, at lower precision.
+queries:
+  - uses: security-extended
+
+# The built userscripts repeat the source with every library bundled in.
+paths-ignore:
+  - "**/dist/**"
