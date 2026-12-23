@@ -1,39 +1,20 @@
 name: Live E2E
 
-# Real-site checks for 1Point3Acres, US Card Forum and LINUX DO, logged out and
-# public content only. Failures open or update a "live-e2e" issue; the next
-# passing run closes it.
+# Real-site checks of the supported forums, logged out and public content only. Failures open or
+# update a "live-e2e" issue; the next passing run closes it.
 on:
+  # Weekly and by hand only: a run sends a few dozen requests to the forums, so changes are tested
+  # against the offline copies of the same checks (`live-dryrun` in Tests).
   schedule:
-    - cron: "23 14 * * *" # daily
+    - cron: "0 14 * * 1" # Mondays
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "config/adapters/**"
-      - "packages/core/src/**"
-      - "packages/userscript/src/**"
-      - "packages/e2e/tests/live/**"
-      - "packages/e2e/support/**"
-      - ".github/workflows/live-e2e.yml"
-      - ".github/scripts/live-e2e-issue.js"
-  # Informational on PRs: shows whether a change still works on the real site.
-  pull_request:
-    paths:
-      - "config/adapters/**"
-      - "packages/core/src/**"
-      - "packages/userscript/src/**"
-      - "packages/e2e/tests/live/**"
-      - "packages/e2e/support/**"
-      - ".github/workflows/live-e2e.yml"
-      - ".github/scripts/live-e2e-issue.js"
 
 permissions:
   contents: read
   issues: write
 
 concurrency:
-  group: live-e2e-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  group: live-e2e
   cancel-in-progress: false
 
 # Repository variables (Settings → Secrets and variables → Actions → Variables):
@@ -79,7 +60,7 @@ jobs:
             packages/e2e/test-results
 
       - name: Sync tracking issue
-        if: always() && github.event_name != 'pull_request'
+        if: always()
         uses: actions/github-script@v9.0.0
         with:
           script: |

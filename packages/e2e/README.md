@@ -34,7 +34,7 @@ The Discourse suite covers raw-page joining, Discourse-only syntax (uploads, quo
 
 ## Real-site checks
 
-`.github/workflows/live-e2e.yml` runs the `live` project daily and on pushes or PRs that touch site profiles or site code. It uses public content only.
+`.github/workflows/live-e2e.yml` runs the `live` project every Monday and when started by hand. It uses public content only.
 
 - **1Point3Acres:**
   - the thread and comments API against the profile's field mapping;
@@ -54,7 +54,7 @@ Data-centre IPs (GitHub-hosted runners, cloud sandboxes) get bot-protection page
 
 Results:
 
-- A failing scheduled or `main` run opens a `live-e2e` issue, which is commented on only when the failures change. The next passing run closes it.
+- A failing run opens a `live-e2e` issue, which is commented on only when the failures change. The next passing run closes it.
 - The run summary lists skipped checks and notes (e.g. replies behind login).
 - The `live-e2e-report` artifact holds traces plus page, API and export samples, so a site change can be turned into an updated profile and fixture.
 - To run locally (needs internet): `bun run --filter @markify/e2e test:e2e:live`. Add `MARKIFY_E2E_BLOCKED=fail` to treat blocked pages as failures.

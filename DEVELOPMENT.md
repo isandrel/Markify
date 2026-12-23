@@ -101,6 +101,8 @@ The `dependency-review` job blocks a pull request that adds a dependency with a 
 
 `.github/workflows/actions.lock` pins every GitHub Action to one commit, and GitHub runs only those commits. After changing any `uses:` line or adding a workflow, run `gh actions-lock` (`gh extension install github/gh-actions-lock`) and commit both files; do not edit the lockfile by hand. Write exact versions (`@v7.0.1`), and refer to the repository's own actions as `$/.github/actions/<name>`. A workflow that is out of step with the lockfile does not start at all, so `Tests` checks it. Dependabot updates the lockfile together with each action.
 
+Every `Tests` run on `main` keeps the userscript it tested as the `markify-userscript` artifact for a week. Where artifacts cannot be downloaded, start `Tests` by hand on `main` with **preview** set to `publish`: once the tests pass, the script is on the throwaway branch `preview/userscript` and its SHA-256 is in the run summary. Start it again with `remove` to delete that branch.
+
 ## Release
 
 The tag workflow runs the full validation/build chain, checks every package version against `config/package.toml`, stages the versioned and stable artifacts, and publishes the versioned userscript. Publishing, tagging, and pushing are separate release actions; local development only builds and stages files.

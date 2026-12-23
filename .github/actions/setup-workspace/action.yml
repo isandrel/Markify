@@ -36,4 +36,7 @@ runs:
       if: inputs.chromium == 'true'
       shell: bash
       working-directory: packages/e2e
-      run: ./node_modules/.bin/playwright install ${{ runner.environment == 'github-hosted' && '--with-deps' || '' }} chromium
+      run: |
+        options=()
+        if [ "$RUNNER_ENVIRONMENT" = "github-hosted" ]; then options+=(--with-deps); fi
+        ./node_modules/.bin/playwright install "${options[@]}" chromium

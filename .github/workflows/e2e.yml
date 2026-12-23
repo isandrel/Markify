@@ -5,6 +5,12 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      preview:
+        description: "Branch preview/userscript: publish the script this run tests, or remove the branch"
+        type: choice
+        options: [none, publish, remove]
+        default: none
 
 # A new push to a pull request cancels its older run; runs on main are never cancelled.
 concurrency:
@@ -14,8 +20,12 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  PREVIEW_BRANCH: preview/userscript
+
 jobs:
   validate-and-e2e:
+    if: inputs.preview != 'remove'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -79,6 +89,53 @@ jobs:
         uses: actions/dependency-review-action@v5.0.1
         with:
           config-file: ./.github/dependency-review.yml
+
+  # Puts the userscript this run built and tested, unchanged, on a throwaway branch, for machines
+  # that can read the repository but not download workflow artifacts. Started by hand only.
+  publish-preview:
+    needs: [validate-and-e2e]
+    if: inputs.preview == 'publish' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read # Downloads this run's artifact
+      contents: write # Pushes the preview branch
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Download the tested userscript
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name markify-userscript --dir "$RUNNER_TEMP/preview"
+
+      # Adds a commit instead of replacing the branch, so nothing here needs a forced push.
+      - name: Push it to the preview branch
+        run: |
+          gh auth setup-git
+          git init --quiet branch && cd branch
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          if [ -n "$(git ls-remote --heads origin "$PREVIEW_BRANCH")" ]; then
+            git fetch --quiet --depth 1 origin "$PREVIEW_BRANCH"
+            git switch --quiet --create preview FETCH_HEAD
+            git rm --quiet -r .
+          else
+            git switch --quiet --orphan preview
+          fi
+          cp "$RUNNER_TEMP"/preview/*.user.js .
+          git add .
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git commit --quiet --allow-empty -m "🤖 chore: preview userscript of $GITHUB_SHA"
+          git push --quiet origin "HEAD:refs/heads/$PREVIEW_BRANCH"
+          sha256sum -- *.user.js | tee -a "$GITHUB_STEP_SUMMARY"
+
+  remove-preview:
+    if: inputs.preview == 'remove'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Delete the preview branch
+        run: gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$PREVIEW_BRANCH"
 
   # Merges Dependabot's minor and patch updates. It runs only after every job in `needs` has passed,
   # so a new check that should gate these merges is added to that list.
