@@ -64,6 +64,10 @@ For live checks, use a logged-in browser and verify:
 
 The live API may expose nested replies differently from the advertised reply count. The JSON engine stops only at a verified terminal page and fails on repeated pages or page-limit exhaustion; do not claim complete comment coverage without checking the captured page count.
 
+## Dependency updates
+
+Dependabot opens grouped updates every Monday (`.github/dependabot.yml`). When the `Tests` workflow passes, its `dependabot-merge` job merges minor and patch updates; major updates wait for a person. To make another check gate those merges, add its job to that job's `needs`. Keep `bun.lock` at `"lockfileVersion": 1`, the newest format Dependabot reads.
+
 ## Release
 
 The tag workflow runs the full validation/build chain, checks every package version against `config/package.toml`, stages the versioned and stable artifacts, and publishes the versioned userscript. Publishing, tagging, and pushing are separate release actions; local development only builds and stages files.
