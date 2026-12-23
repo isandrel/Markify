@@ -66,7 +66,7 @@ export const p3aThreads: Record<string, P3AThread> = {
     '1016': { subject: 'He said "a: b" / c? $& {title}', author: 'o"neil', bbcode: 'Quoted.', replies: 0 },
     '1021': { subject: 'Same title', author: 'pat', bbcode: 'First of two.', replies: 0 },
     '1022': { subject: 'Same title', author: 'quinn', bbcode: 'Second of two.', replies: 0 },
-    '1023': { subject: 'Form and [brackets]', author: 'sam', bbcode: 'Asked nums[0], see [Harvey 店面](https://example.org/a). [b]Passed[/b]', replies: 0, form: [{ optionid: 3089, value: '3' }, { optionid: 3047, value: 'asana' }] },
+    '1023': { subject: 'Form and [brackets]', author: 'sam', bbcode: 'Asked nums[0], see [Acme 店面](https://example.org/a). [b]Passed[/b]', replies: 0, form: [{ optionid: 3089, value: '3' }, { optionid: 3047, value: 'acme' }] },
     '1024': { subject: 'Too many requests', author: 'tom', bbcode: 'x', replies: 0, status: 429 },
     '10011': { subject: 'Substring id collision', author: 'rob', bbcode: 'Not 1001.', replies: 0 },
 };
@@ -164,7 +164,7 @@ function forum(url: URL, id: string): FakeResponse {
         return shell('Legacy | 一亩三分地', `<main><h1>Legacy board</h1>`
             + `<div data-sentry-component="HomeThreadItem"><a href="/home/pins/1010"><h3>${p3aThreads['1010'].subject}</h3></a></div></main>`);
     }
-    if (id === '145') return shell('海外面经 | 一亩三分地', `<main><main><h1>海外面经</h1><div class="rounded-lg">${currentBoard(['1001', '1002', '1007'])}</div></main></main>`);
+    if (id === '146') return shell('海外面经 | 一亩三分地', `<main><main><h1>海外面经</h1><div class="rounded-lg">${currentBoard(['1001', '1002', '1007'])}</div></main></main>`);
     const ids = (url.searchParams.get('ids') ?? '1001,1002,1003').split(',');
     return shell(`Board ${id} | 一亩三分地`, `<main><h1>Board ${id}</h1><section id="feed">${p3aRows(ids)}</section></main>`);
 }

@@ -52,7 +52,7 @@ const hideBrackets = (text: string) => text.replace(/\[/g, OPEN).replace(/\]/g, 
 
 /**
  * Hides brackets that are text, not markup: everything in [code], tags the forum
- * does not have (`[Harvey onsite]`, `nums[0]`), and a tag without its partner (`dp[i]`).
+ * does not have (`[Acme onsite]`, `nums[0]`), and a tag without its partner (`dp[i]`).
  * The parser would otherwise swallow them.
  */
 function keepLiteralBrackets(body: string, tags: readonly string[]): string {

@@ -172,11 +172,11 @@ test.describe('batch download', () => {
 
 test.describe('current markup (December 2026)', () => {
     test('board rows get a checkbox each', async ({ markify, page }) => {
-        await markify.open(`${P3A}/home/forum/145`);
+        await markify.open(`${P3A}/home/forum/146`);
         await expect(page.locator('.markify-batch-checkbox')).toHaveCount(3);
         await page.locator('.markify-batch-checkbox').first().click();
         await expect(page.locator('#markify-batch-panel button')).toHaveText('📥 Download Selected (1)');
-        expect(page.url()).toBe(`${P3A}/home/forum/145`);
+        expect(page.url()).toBe(`${P3A}/home/forum/146`);
     });
 
     test('favorites: ticking a row that is itself a link selects it without opening it, and the ZIP holds the picked threads', async ({ markify, page }) => {

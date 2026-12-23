@@ -135,7 +135,7 @@ describe('text in brackets', () => {
     const convertBody = async (text: string) => (await import('../src/markdown')).bodyToMarkdown(text, 'bbcode', undefined, tags);
 
     test('is kept when the forum has no such tag, in links and code too', async () => {
-        expect(await convertBody('1. [Harvey 店面](https://example.org/a) [b]过了[/b]')).toContain('\\[Harvey 店面\\]');
+        expect(await convertBody('1. [Acme 店面](https://example.org/a) [b]过了[/b]')).toContain('\\[Acme 店面\\]');
         expect(await convertBody('dp[i] = dp[i-1]')).toBe('dp\\[i\\] = dp\\[i-1\\]');
         expect(await convertBody('[code]a[i] = b[0][/code]')).toBe('```\na[i] = b[0]\n```');
     });
@@ -147,7 +147,7 @@ describe('everything the thread API sends', () => {
         errno: 0,
         thread: {
             ...thread().thread, sortid: 311, forum_name: { name: '海外面经', section: { name: '海外求职' } },
-            tags: [{ displayname: 'Asana' }, { displayname: 'OA' }], votes: { upvote: 5 }, rate: 7, ratetimes: 22,
+            tags: [{ displayname: 'Acme' }, { displayname: 'OA' }], votes: { upvote: 5 }, rate: 7, ratetimes: 22,
             rates: [{ username: 'Dan', score: 1, reason: '给你点个赞！' }], poll_info: {}, videos: [],
         },
     };
@@ -166,11 +166,11 @@ describe('everything the thread API sends', () => {
 
     test('form, board, topics, votes and ratings are exported and the report says it is complete', async () => {
         const { markdown, report } = await run(richFetcher({ status: 200, body: { errno: 0, options: [
-            { optionid: 3089, value: '3' }, { optionid: 3047, value: 'asana' }, { optionid: 3086, value: '16' }, { optionid: 3048, value: '' },
+            { optionid: 3089, value: '3' }, { optionid: 3047, value: 'acme' }, { optionid: 3086, value: '16' }, { optionid: 3048, value: '' },
         ] } }));
-        expect(markdown).toContain('- **找工年度**：2026\n- **面试类别**：Onsite\n- **公司名称**：asana\n\n---\n\n**bold**');
+        expect(markdown).toContain('- **找工年度**：2026\n- **面试类别**：Onsite\n- **公司名称**：acme\n\n---\n\n**bold**');
         expect(markdown).not.toContain('相关工作经验年数');
-        expect(markdown).toContain('board: "海外面经"\nsection: "海外求职"\ntopics:\n  - "Asana"\n  - "OA"\nupvotes: 5\nrating_points: 7\nrating_people: 22\n---\n');
+        expect(markdown).toContain('board: "海外面经"\nsection: "海外求职"\ntopics:\n  - "Acme"\n  - "OA"\nupvotes: 5\nrating_points: 7\nrating_people: 22\n---\n');
         expect(markdown).toContain('*评分 Dan +1 给你点个赞！*');
         expect(markdown).toContain('<!-- post:8 -->\n**Bob** - *1970-01-01T00:00:03.000Z* · 赞 2 · 大米 1\n\nreply\n\n*评分 Eve +1 赞*');
         expect(report).toEqual({ complete: true, posts: 1, replies: 0, pages: 1, missing: [] });
