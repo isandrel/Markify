@@ -708,10 +708,30 @@
 	function canConvert(input) {
 		return input != null && (typeof input === "string" || input.nodeType && (input.nodeType === 1 || input.nodeType === 9 || input.nodeType === 11));
 	}
+	function matchesWildcard(text, pattern) {
+		const [first, ...rest] = pattern.split("*");
+		const last = rest.pop();
+		if (last === void 0) return text === pattern;
+		if (!text.startsWith(first)) return false;
+		let at = first.length;
+		for (const part of rest) {
+			const found = text.indexOf(part, at);
+			if (found < 0) return false;
+			at = found + part.length;
+		}
+		return text.length - at >= last.length && text.endsWith(last);
+	}
 	function matchesPattern(url, pattern) {
 		if (pattern instanceof RegExp) return pattern.test(url);
-		const regexPattern = pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
-		return new RegExp(`^${regexPattern}$`).test(url);
+		const [, scheme, host, path] = /^([^:/]+):\/\/([^/]+)(\/.*)$/.exec(pattern) ?? [];
+		if (scheme === void 0) return matchesWildcard(url, pattern);
+		let target;
+		try {
+			target = new URL(url);
+		} catch {
+			return false;
+		}
+		return matchesWildcard(target.protocol, `${scheme}:`) && matchesWildcard(target.host, host) && matchesWildcard(target.pathname + target.search + target.hash, path);
 	}
 	function findSiteAdapter(url, adapters) {
 		for (const adapter of adapters) {
@@ -8134,18 +8154,147 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	function renderFrontmatter(template, values) {
 		return template.split("\n").map((line) => {
 			if (!/\{\w+\}/.test(line)) return line;
-			const match = line.match(/^(\s*(?:[^:#]+:\s*|-\s+))(.*)$/);
-			if (!match) return renderTemplate(line, values);
-			let scalar = match[2];
+			const key = /^\s*(?:[^\s:#][^:#]*:|-(?=\s))\s*/.exec(line)?.[0];
+			if (!key) return renderTemplate(line, values);
+			let scalar = line.slice(key.length);
 			if (scalar.startsWith("\"") && scalar.endsWith("\"") || scalar.startsWith("'") && scalar.endsWith("'")) scalar = scalar.slice(1, -1);
 			const exact = scalar.match(/^\{(\w+)\}$/);
 			const value = exact && Object.prototype.hasOwnProperty.call(values, exact[1]) ? values[exact[1]] : renderTemplate(scalar, values);
-			return match[1] + JSON.stringify(value ?? "");
+			return key + JSON.stringify(value ?? "");
 		}).join("\n");
+	}
+	var RAW_TEXT = new Set(["script", "style"]);
+	var ENTITIES = {
+		nbsp: " ",
+		lt: "<",
+		gt: ">",
+		quot: "\"",
+		apos: "'",
+		amp: "&"
+	};
+	function decodeEntities(text) {
+		return text.replace(/&(?:#x([\da-f]+)|#(\d+)|(\w+));/gi, (whole, hex, decimal, name) => {
+			if (name) return ENTITIES[name.toLowerCase()] ?? whole;
+			const code = hex ? parseInt(hex, 16) : Number(decimal);
+			return code > 0 && code <= 1114111 ? String.fromCodePoint(code) : whole;
+		});
+	}
+	function escapeHtml(text) {
+		return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+	}
+	function scanHtml(source) {
+		const tags = [];
+		const open = new Map();
+		const opening = /<(!--|[!?]|\/?[a-z][^\s/>]*)/gi;
+		for (let match = opening.exec(source); match; match = opening.exec(source)) {
+			const comment = match[1] === "!--";
+			const until = comment ? source.indexOf("-->", opening.lastIndex) : source.indexOf(">", opening.lastIndex);
+			if (until < 0) break;
+			const end = until + (comment ? 3 : 1);
+			const closing = match[1].startsWith("/");
+			const name = match[1].slice(closing ? 1 : 0).toLowerCase();
+			const tag = {
+				name,
+				text: source.slice(match.index, end),
+				start: match.index,
+				end,
+				index: tags.length,
+				closing
+			};
+			tags.push(tag);
+			opening.lastIndex = end;
+			const unclosed = open.get(name);
+			if (closing) {
+				const opener = unclosed?.pop();
+				if (opener) opener.close = tag;
+			} else if (unclosed) unclosed.push(tag);
+			else open.set(name, [tag]);
+			if (!closing && RAW_TEXT.has(name)) {
+				const last = new RegExp(`</${name}\\b`, "gi");
+				last.lastIndex = end;
+				const found = last.exec(source);
+				if (!found) break;
+				opening.lastIndex = found.index;
+			}
+		}
+		const next = new Map();
+		for (const tag of [...tags].reverse()) if (tag.closing) next.set(tag.name, tag);
+		else if (!tag.close) tag.stop = next.get(tag.name);
+		return {
+			source,
+			tags
+		};
+	}
+	function attributes(tag) {
+		const found = {};
+		const inside = tag.text.slice(tag.name.length + 1, -1);
+		for (const [, name, double, single, bare] of inside.matchAll(/([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+)))?/g)) {
+			const key = name.toLowerCase();
+			if (!Object.prototype.hasOwnProperty.call(found, key)) found[key] = decodeEntities(double ?? single ?? bare ?? "");
+		}
+		return found;
+	}
+	function hasClass(values, name) {
+		return (values.class ?? "").split(/\s+/).includes(name);
+	}
+	function openTag(name, values) {
+		return `<${name}${Object.entries(values).map(([key, value]) => ` ${key}="${escapeHtml(value)}"`).join("")}>`;
+	}
+	var within = (tag) => ({
+		after: tag,
+		before: tag.close
+	});
+	function* findTags(html, name, where = () => true, range = {}) {
+		const to = range.before?.index ?? html.tags.length;
+		for (let index = (range.after?.index ?? -1) + 1; index < to; index++) {
+			const tag = html.tags[index];
+			if (!tag.closing && (name ? tag.name === name : tag.name !== "!--") && where(attributes(tag))) yield tag;
+		}
+	}
+	function findTag(html, name, where, range) {
+		for (const tag of findTags(html, name, where, range)) return tag;
+	}
+	function innerHtml(html, tag) {
+		const close = tag?.close ?? tag?.stop;
+		return tag && close && html.source.slice(tag.end, close.start);
+	}
+	function textContent(fragment) {
+		const { source, tags } = scanHtml(fragment);
+		let text = "";
+		let at = 0;
+		for (const tag of tags) {
+			if (tag.start < at) continue;
+			text += source.slice(at, tag.start);
+			at = RAW_TEXT.has(tag.name) && !tag.closing ? tag.close?.end ?? source.length : tag.end;
+		}
+		return decodeEntities(text + source.slice(at));
+	}
+	var plainText = (fragment) => textContent(fragment).replace(/\s+/g, " ").trim();
+	function rewriteHtml(fragment, change) {
+		const html = scanHtml(fragment);
+		let out = "";
+		let at = 0;
+		for (const tag of html.tags) {
+			if (tag.closing || tag.start < at) continue;
+			const made = change(tag, html);
+			if (!made) continue;
+			const end = "tag" in made || tag.name === "!--" ? tag.end : tag.close?.end;
+			if (end === void 0) continue;
+			out += fragment.slice(at, tag.start) + ("tag" in made ? made.tag : made.element);
+			at = end;
+		}
+		return out + fragment.slice(at);
+	}
+	function metaCharset(head) {
+		for (const tag of findTags(scanHtml(head), "meta")) {
+			const values = attributes(tag);
+			const charset = values.charset || /charset=([\w-]+)/i.exec(values.content ?? "")?.[1];
+			if (charset) return charset;
+		}
 	}
 	async function responseText(response) {
 		const bytes = new Uint8Array(await response.arrayBuffer());
-		let charset = (/charset=["']?([\w-]+)/i.exec(response.headers.get("content-type") ?? "")?.[1] ?? /<meta[^>]+charset=["']?([\w-]+)/i.exec(new TextDecoder("latin1").decode(bytes.subarray(0, 2048)))?.[1] ?? "utf-8").toLowerCase();
+		let charset = (/charset=["']?([\w-]+)/i.exec(response.headers.get("content-type") ?? "")?.[1] ?? metaCharset(new TextDecoder("latin1").decode(bytes.subarray(0, 2048))) ?? "utf-8").toLowerCase();
 		if (charset === "gb2312" || charset === "gbk") charset = "gb18030";
 		try {
 			return new TextDecoder(charset).decode(bytes);
@@ -8562,28 +8711,6 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	init_config();
 	var DEFAULT_COMMENT$1 = "**#{index} {author}** · *{date}*\n\n{content}\n";
 	var DEFAULT_HEADER$1 = "{delimiter}\n\n## Replies ({count})\n";
-	function inner(source, start, tag) {
-		const pattern = new RegExp(`<(/?)${tag}\\b[^>]*>`, "gi");
-		pattern.lastIndex = start;
-		let depth = 1;
-		for (let match = pattern.exec(source); match; match = pattern.exec(source)) {
-			depth += match[1] ? -1 : 1;
-			if (!depth) return source.slice(start, match.index);
-		}
-	}
-	function removeAll(source, opening, tag) {
-		let out = source;
-		for (let match = opening.exec(out); match; match = opening.exec(out)) {
-			const body = inner(out, match.index + match[0].length, tag);
-			if (body === void 0) break;
-			const end = out.indexOf(">", match.index + match[0].length + body.length) + 1;
-			out = out.slice(0, match.index) + out.slice(end);
-			opening.lastIndex = match.index;
-		}
-		return out;
-	}
-	var decodeEntities = (text) => text.replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&#0?39;/g, "'").replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code))).replace(/&amp;/g, "&");
-	var textOf = (html) => decodeEntities(html.replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim();
 	function parseForumDate(text, utcOffset = "+08:00") {
 		const match = /(\d{4})-(\d{1,2})-(\d{1,2})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/.exec(text);
 		if (!match) return text.trim();
@@ -8592,66 +8719,89 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		const time = Date.parse(`${y}-${pad(mo)}-${pad(d)}T${pad(h)}:${pad(mi)}:${pad(s)}${utcOffset}`);
 		return Number.isFinite(time) ? new Date(time).toISOString() : text.trim();
 	}
-	function cleanBody(html, pageUrl) {
-		let body = html.replace(/<script\b[\s\S]*?<\/script>/gi, "").replace(/<style\b[\s\S]*?<\/style>/gi, "").replace(/<!--[\s\S]*?-->/g, "").replace(/<font class="jammer">[\s\S]*?<\/font>/gi, "").replace(/<span style="display:\s*none">[\s\S]*?<\/span>/gi, "").replace(/<\/?ignore_js_op>/gi, "");
-		body = removeAll(body, /<div[^>]*class="tip tip_4[^"]*"[^>]*>/gi, "div");
-		body = removeAll(body, /<div[^>]*style="display:\s*none;?"[^>]*>/gi, "div");
-		body = body.replace(/<div class="blockcode">([\s\S]*?)<em[^>]*>[^<]*<\/em>\s*<\/div>/gi, (_, code) => {
-			return `<pre><code>${[...code.matchAll(/<li>([\s\S]*?)(?=<li>|<\/ol>)/gi)].map(([, line]) => decodeEntities(line.replace(/<br\s*\/?>/gi, "").replace(/<[^>]+>/g, "")).replace(/\s+$/, "")).join("\n").replace(/&/g, "&amp;").replace(/</g, "&lt;")}</code></pre>`;
-		});
-		body = body.replace(/<img[^>]*\ssmilieid="[^"]*"[^>]*>/gi, "");
-		body = body.replace(/<img\b[^>]*>/gi, (image) => {
-			const real = /\szoomfile="([^"]+)"/i.exec(image)?.[1] ?? /\sfile="([^"]+)"/i.exec(image)?.[1];
-			return real ? image.replace(/\ssrc="[^"]*"/i, "").replace(/^<img/i, `<img src="${real}"`) : image;
-		});
-		return body.replace(/(\s(?:href|src)=")([^"]+)"/gi, (whole, attr, url) => {
-			if (/^(?:[a-z]+:|#)/i.test(url)) return whole;
+	var HIDDEN = /^display:\s*none;?$/i;
+	var isNoise = (name, values) => name === "!--" || name === "script" || name === "style" || name === "font" && values.class === "jammer" || (name === "span" || name === "div") && HIDDEN.test((values.style ?? "").trim()) || name === "div" && hasClass(values, "tip_4");
+	function codeBlock(html, block) {
+		const list = findTag(html, "ol", void 0, within(block));
+		if (!list) return void 0;
+		const items = [...findTags(html, "li", void 0, within(list))];
+		const end = list.close?.start ?? block.close?.start;
+		return `<pre><code>${escapeHtml(items.map((item, index) => textContent(html.source.slice(item.end, items[index + 1]?.start ?? end)).trimEnd()).join("\n"))}</code></pre>`;
+	}
+	function cleanBody(body, pageUrl) {
+		const absolute = (url) => {
+			if (/^(?:[a-z]+:|#)/i.test(url)) return url;
 			try {
-				return `${attr}${new URL(decodeEntities(url), pageUrl).href}"`;
+				return new URL(url, pageUrl).href;
 			} catch {
-				return whole;
+				return url;
 			}
+		};
+		return rewriteHtml(body, (tag, html) => {
+			if (tag.name === "ignore_js_op") return { tag: "" };
+			const values = attributes(tag);
+			if (isNoise(tag.name, values)) return { element: "" };
+			if (tag.name === "div" && hasClass(values, "blockcode")) {
+				const code = codeBlock(html, tag);
+				return code === void 0 ? void 0 : { element: code };
+			}
+			const changed = { ...values };
+			if (tag.name === "img") {
+				if (values.smilieid) return { tag: "" };
+				const real = values.zoomfile || values.file;
+				if (real) changed.src = real;
+			}
+			for (const name of ["href", "src"]) if (changed[name]) changed[name] = absolute(changed[name]);
+			return changed.href === values.href && changed.src === values.src ? void 0 : { tag: openTag(tag.name, changed) };
 		});
 	}
+	var byId = (id) => (values) => values.id === id;
+	var POST_ID = /^post_(\d+)$/;
 	function parseDiscuzPage(source, pageUrl, utcOffset) {
-		const notice = /<div id="messagetext"[^>]*>([\s\S]*?)<\/div>/i.exec(source);
-		if (notice && !/id="postlist"/.test(source)) throw new ConversionError("ACCESS_DENIED", textOf(/<p>([\s\S]*?)<\/p>/i.exec(notice[1])?.[1] ?? notice[1]) || "The forum refused the page", { stage: "thread" });
-		const posts = [];
-		const starts = [...source.matchAll(/<div id="post_(\d+)"[^>]*>/g)];
-		for (const [index, match] of starts.entries()) {
-			const pid = match[1];
-			const end = starts[index + 1]?.index ?? source.indexOf("id=\"postlistreply\"", match.index);
-			const block = source.slice(match.index + match[0].length, end > match.index ? end : void 0);
-			const message = new RegExp(`<td[^>]*id="postmessage_${pid}"[^>]*>`, "i").exec(block);
-			let html = message ? inner(block, message.index + message[0].length, "td") ?? "" : "";
-			if (!message) html = /<div class="locked">([\s\S]*?)<\/div>/i.exec(block)?.[1] ?? "";
-			const attachments = /<div class="pattl">/i.exec(block);
-			if (attachments) html += inner(block, attachments.index + attachments[0].length, "div") ?? "";
-			const floor = Number(new RegExp(`id="postnum${pid}"[^>]*>\\s*<em>(\\d+)</em>`, "i").exec(block)?.[1]);
-			const authorBlock = /id="favatar\d+"[\s\S]*?<div class="authi">([\s\S]*?)<\/div>/i.exec(block)?.[1];
-			const posted = new RegExp(`<em id="authorposton${pid}">([\\s\\S]*?)</em>`, "i").exec(block)?.[1] ?? "";
-			const stamp = /<span title="([^"]+)"/i.exec(posted)?.[1] ?? textOf(posted).replace(/^发表于\s*/, "");
-			posts.push({
+		const html = scanHtml(source);
+		const inner = (tag) => innerHtml(html, tag);
+		const notice = findTag(html, "div", byId("messagetext"));
+		if (notice && !findTag(html, void 0, byId("postlist"))) throw new ConversionError("ACCESS_DENIED", plainText(inner(findTag(html, "p", void 0, within(notice))) ?? inner(notice) ?? "") || "The forum refused the page", { stage: "thread" });
+		const starts = [...findTags(html, "div", (values) => POST_ID.test(values.id ?? ""))];
+		const listEnd = starts.length ? findTag(html, void 0, byId("postlistreply"), { after: starts[starts.length - 1] }) : void 0;
+		const posts = starts.map((start, index) => {
+			const pid = POST_ID.exec(attributes(start).id)[1];
+			const range = {
+				after: start,
+				before: starts[index + 1] ?? listEnd
+			};
+			const find = (name, where, after = start) => findTag(html, name, where, {
+				...range,
+				after
+			});
+			const message = find("td", byId(`postmessage_${pid}`)) ?? find("div", (values) => hasClass(values, "locked"));
+			const attachments = find("div", (values) => hasClass(values, "pattl"));
+			const number = find(void 0, byId(`postnum${pid}`));
+			const floor = Number(plainText(inner(number && find("em", void 0, number)) ?? "") || NaN);
+			const avatar = find(void 0, (values) => /^favatar\d+$/.test(values.id ?? ""));
+			const author = avatar && find("div", (values) => hasClass(values, "authi"), avatar);
+			const posted = find("em", byId(`authorposton${pid}`));
+			const stamp = posted && findTag(html, "span", (values) => Boolean(values.title), within(posted));
+			const date = stamp ? attributes(stamp).title : plainText(inner(posted) ?? "").replace(/^发表于\s*/, "");
+			return {
 				pid,
 				floor: Number.isInteger(floor) && floor > 0 ? floor : 0,
-				author: authorBlock ? textOf(authorBlock) : "",
-				date: parseForumDate(stamp, utcOffset),
-				html: cleanBody(html, pageUrl)
-			});
-		}
-		const boards = [...(/<div id="pt"[^>]*>([\s\S]*?)<\/div>\s*<\/div>/i.exec(source)?.[1] ?? "").matchAll(/<a href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi)].filter(([, href]) => /forum-\d+-\d+\.html|mod=forumdisplay/.test(href));
+				author: plainText(inner(author) ?? ""),
+				date: parseForumDate(date, utcOffset),
+				html: cleanBody((inner(message) ?? "") + (inner(attachments) ?? ""), pageUrl)
+			};
+		});
+		const inside = (tag, name, where) => tag ? [...findTags(html, name, where, within(tag))] : [];
+		const boards = inside(findTag(html, "div", byId("pt")), "a", (values) => /forum-\d+-\d+\.html|mod=forumdisplay/.test(values.href ?? ""));
+		const spans = [...findTags(html, "span")];
 		const count = (label) => {
-			const value = new RegExp(`${label}:?</span>\\s*<span[^>]*>\\s*(\\d+)`).exec(source)?.[1];
-			return value ? Number(value) : void 0;
+			return spans.filter((_, index) => index > 0 && [label, `${label}:`].includes(inner(spans[index - 1])?.trim() ?? "")).map((span) => parseInt(inner(span) ?? "", 10)).find(Number.isInteger);
 		};
 		const pageCount = Number(/title="共\s*(\d+)\s*页"/.exec(source)?.[1] ?? 1);
 		return {
-			title: (() => {
-				const raw = /<span id="thread_subject"[^>]*>([\s\S]*?)<\/span>/i.exec(source)?.[1];
-				return raw ? textOf(raw) : void 0;
-			})(),
-			forum: boards.length ? textOf(boards[boards.length - 1][2]) : void 0,
-			tags: [...new Set([...(/<div class="ptg[^"]*"[^>]*>([\s\S]*?)<\/div>/i.exec(source)?.[1] ?? "").matchAll(/<a[^>]*>([\s\S]*?)<\/a>/gi)].map(([, tag]) => textOf(tag)).filter(Boolean))],
+			title: plainText(inner(findTag(html, "span", byId("thread_subject"))) ?? "") || void 0,
+			forum: boards.length ? plainText(inner(boards[boards.length - 1]) ?? "") : void 0,
+			tags: [...new Set(inside(findTag(html, "div", (values) => hasClass(values, "ptg")), "a").map((tag) => plainText(inner(tag) ?? "")).filter(Boolean))],
 			views: count("查看"),
 			replies: count("回复"),
 			pages: Number.isInteger(pageCount) && pageCount > 0 ? pageCount : 1,
@@ -8952,15 +9102,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		return html.replace(/(\s(?:href|src)=")(\/\/|\/)/g, (_, attr, prefix) => `${attr}${prefix === "//" ? "https://" : `${base}/`}`).replace(/<a\b[^>]*\shref="([^"]+)"[^>]*>\s*(<img\b[^>]*\ssrc="([^"]+)"[^>]*>)\s*<\/a>/gi, (whole, href, image, src) => href === src ? image : whole);
 	}
 	var html = (body, base) => bodyToMarkdown(absolute(body, base), "html").replace(/^[ \t]+$/gm, "").trim();
-	function innerDiv(source, start) {
-		const tag = /<(\/?)div\b[^>]*>/gi;
-		tag.lastIndex = start;
-		let depth = 1;
-		for (let match = tag.exec(source); match; match = tag.exec(source)) {
-			depth += match[1] ? -1 : 1;
-			if (!depth) return source.slice(start, match.index);
-		}
-	}
+	var MEMBER = "/member/";
+	var TAG = "/tag/";
 	var decode = (value) => {
 		try {
 			return decodeURIComponent(value);
@@ -8972,45 +9115,36 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		const time = stamp ? Date.parse(stamp) : NaN;
 		return Number.isFinite(time) ? new Date(time).toISOString() : stamp ?? "";
 	}
-	function blocks(source, opening) {
-		const found = [];
-		for (let match = opening.exec(source); match; match = opening.exec(source)) {
-			const inner = innerDiv(source, match.index + match[0].length);
-			if (inner !== void 0) found.push({
-				match,
-				inner
-			});
-		}
-		return found;
-	}
-	function innerOf(block, opening) {
-		const match = opening.exec(block);
-		return match ? innerDiv(block, match.index + match[0].length) : void 0;
-	}
 	function parseV2exPage(source) {
+		const page = scanHtml(source);
+		const inner = (tag) => innerHtml(page, tag);
+		const find = (name, className, inside) => findTag(page, name, (values) => hasClass(values, className), within(inside));
 		const supplements = [];
-		for (const { inner } of blocks(source, /<div class="subtle">/g)) {
-			const body = innerOf(inner, /<div class="topic_content">/);
+		for (const block of findTags(page, "div", (values) => hasClass(values, "subtle"))) {
+			const body = inner(find("div", "topic_content", block));
+			const stamp = findTag(page, "span", (values) => Boolean(values.title), within(block));
 			if (body !== void 0) supplements.push({
-				date: stampDate(/<span title="([^"]+)"/.exec(inner)?.[1]),
+				date: stampDate(stamp && attributes(stamp).title),
 				html: body
 			});
 		}
 		const replies = [];
-		for (const { inner } of blocks(source, /<div id="r_\d+" class="[^"]*\bcell\b[^"]*">/g)) {
-			const body = innerOf(inner, /<div class="reply_content">/);
-			const floor = Number(/<span class="no">(\d+)<\/span>/.exec(inner)?.[1]);
+		for (const cell of findTags(page, "div", (values) => /^r_\d+$/.test(values.id ?? "") && hasClass(values, "cell"))) {
+			const body = inner(find("div", "reply_content", cell));
+			const floor = Number(inner(find("span", "no", cell)) || NaN);
 			if (body === void 0 || !Number.isInteger(floor)) continue;
-			const author = /<strong><a href="\/member\/([^"]+)"/.exec(inner)?.[1] ?? "";
+			const member = findTag(page, "a", (values) => (values.href ?? "").startsWith(MEMBER), within(cell));
+			const ago = find("span", "ago", cell);
 			replies.push({
 				floor,
-				author: decode(author),
-				date: stampDate(/<span class="ago" title="([^"]+)"/.exec(inner)?.[1]),
+				author: member ? decode(attributes(member).href.slice(8)) : "",
+				date: stampDate(ago && attributes(ago).title),
 				html: body
 			});
 		}
-		const tags = [...source.matchAll(/<a href="\/tag\/([^"]+)" class="tag">/g)].map(([, name]) => decode(name));
-		const pages = Number(/<input type="number" class="page_input"[^>]*\smax="(\d+)"/.exec(source)?.[1] ?? 1);
+		const tags = [...findTags(page, "a", (values) => hasClass(values, "tag") && (values.href ?? "").startsWith(TAG))].map((tag) => decode(attributes(tag).href.slice(5)));
+		const pager = findTag(page, "input", (values) => hasClass(values, "page_input"));
+		const pages = Number(pager ? attributes(pager).max : 1);
 		return {
 			supplements,
 			tags: [...new Set(tags)],
@@ -9432,7 +9566,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			posted_at: postedAt,
 			updated_at: updatedAt,
 			downloaded_at: downloadedAt,
-			url: `[${title.replace(/([\[\]])/g, "\\$1")}](${source})`,
+			url: `[${title.replace(/[\\[\]]/g, "\\$&")}](${source})`,
 			views,
 			replies,
 			favorites
