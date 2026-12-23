@@ -28,8 +28,8 @@
       "name": "@markify/core",
       "version": "0.0.7",
       "dependencies": {
-        "@bbob/html": "^4.3.1",
-        "@bbob/preset-html5": "^4.3.1",
+        "@bbob/html": "^4.5.0",
+        "@bbob/preset-html5": "^4.5.0",
         "@iarna/toml": "^2.2.5",
         "turndown": "^7.2.2",
         "zod": "^4",
@@ -289,7 +289,7 @@
 
     "@bbob/core": ["@bbob/core@4.3.1", "", { "dependencies": { "@bbob/parser": "*", "@bbob/plugin-helper": "*", "@bbob/types": "*" } }, "sha512-qNS5wNY2oJROV5CQ2e29e9dBz4ZuSO7JcciBXM2yDHvKFUYl+J4o8DxOsugce6z2cFpGz6F4J7vJN7X+6ujWiQ=="],
 
-    "@bbob/html": ["@bbob/html@4.3.1", "", { "dependencies": { "@bbob/core": "*", "@bbob/plugin-helper": "*", "@bbob/types": "*" } }, "sha512-W1qFvBZwhpGkZBNfeRpUFsoF492BlfNmgdh5iczg7B/PDULdOPH5lPLtT/6ZNpyx/xo6/DBssl9YtEO/bm15hw=="],
+    "@bbob/html": ["@bbob/html@4.5.0", "", { "dependencies": { "@bbob/core": "*", "@bbob/plugin-helper": "*", "@bbob/types": "*" } }, "sha512-r2vuCoYeH85sLARoXXgKhvz/G5TKM0j69hRI0ntAhL2IrwrsYltrVXCLc63adNcD4puUzFuu20FfF01G7Ow9tQ=="],
 
     "@bbob/parser": ["@bbob/parser@4.3.1", "", { "dependencies": { "@bbob/plugin-helper": "*", "@bbob/types": "*" } }, "sha512-BqDo8PDLcVLhFvOMdLmeaWk5qqD8E1bEdvzSJQuJC/U1XFs1tMC4lwZ4oPBFmZCeCLNsYFawqjP/S5MDdr7/Tg=="],
 
@@ -297,7 +297,7 @@
 
     "@bbob/preset": ["@bbob/preset@4.3.1", "", { "dependencies": { "@bbob/plugin-helper": "*", "@bbob/types": "*" } }, "sha512-we6ITgrwciNIdpZRRJl4y3OOEbXEEVA21895JUInvYXevZBrIgIAvO502qlEYQtqhJqQ1HxY5xyhDjZ9rEYQHg=="],
 
-    "@bbob/preset-html5": ["@bbob/preset-html5@4.3.1", "", { "dependencies": { "@bbob/plugin-helper": "*", "@bbob/preset": "*", "@bbob/types": "*" } }, "sha512-6Yn8kOrBWt/2u4ZUt7nSTzWP+xvTaH4TlAds6p+BcBRbs4Ov2f1zkRgCh1JlckMXwhH9q9CGF0wn6w8bkUYcFA=="],
+    "@bbob/preset-html5": ["@bbob/preset-html5@4.5.0", "", { "dependencies": { "@bbob/plugin-helper": "*", "@bbob/preset": "*", "@bbob/types": "*" } }, "sha512-xENQ8Q12uHui7vTvtoa5Sh3MjVYeKsLgCleHB2BDFt98BOcaAxVZYwjN6rJQ7GDutrlh9ztyJ7Y1NW5brO4N1g=="],
 
     "@bbob/types": ["@bbob/types@4.3.1", "", {}, "sha512-TXxFPfKvZVH/sR0mfn5I99bEFmbnAzIoqFBxG1htRiKyJUx7Yb/ZNS/OsQD1mIsR6+srDqXFDaWbDgVudTTjvQ=="],
 
