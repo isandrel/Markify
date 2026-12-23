@@ -35,6 +35,13 @@ template = """
 {content}
 """
 
+# Notes `markify file` adds when a newer export no longer has something the saved file has
+[snapshot]
+# On a post the site no longer has. {date}: when it was found gone
+removed = "No longer on the site ({date}); kept from the saved copy."
+# Title of the fold that keeps text an edit took away. {date}: when it had been saved
+earlier = "Earlier version, saved {date}"
+
 # Filename templates
 [filename]
 # Single file download: {title}, {author}, {id}, {date}, {site}

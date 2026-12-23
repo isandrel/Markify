@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect } from '@playwright/test';
 import { blogArticle, BLOG, JINA, LINUXDO, P3A, P3A_API, P3A_INSTANT, USCF, V2EX } from '../../fixtures';
@@ -12,8 +12,8 @@ test.describe('markify CLI', () => {
         expect((await runCli(['--version'])).stdout.trim()).toBe(`markify v${version}`);
         const help = await runCli(['--help']);
         expect(help.status).toBe(0);
-        for (const command of ['convert', 'batch', 'adapters', 'config']) expect(help.stdout).toContain(command);
-        for (const command of ['convert', 'batch', 'adapters', 'config']) {
+        for (const command of ['convert', 'batch', 'file', 'adapters', 'config']) expect(help.stdout).toContain(command);
+        for (const command of ['convert', 'batch', 'file', 'adapters', 'config']) {
             const sub = await runCli([command, '--help']);
             expect(sub.status).toBe(0);
             expect(sub.stdout).toContain(`markify ${command}`);
@@ -175,6 +175,31 @@ test.describe('markify CLI', () => {
         const result = await runCli([`${P3A}/home/thread/1002`]);
         expect(result.status).toBe(0);
         expect(result.stdout).toContain('# Visa timeline 2026');
+    });
+
+    test('file: a new thread is added; the same thread later updates its note and keeps what is gone', async () => {
+        const [exports, vault] = [join(tempDir(), 'exports'), join(tempDir(), 'vault')];
+        expect((await runCli(['batch', `${P3A}/home/thread/1001`, `${P3A}/home/thread/1002`, '-d', exports])).status).toBe(0);
+        const file = async (...flags: string[]) => JSON.parse((await runCli(['file', exports, '--into', vault, '--json', ...flags])).stdout) as { status: string; note: string; changes?: Record<string, unknown> }[];
+
+        expect((await file('--dry-run')).map(entry => entry.status)).toEqual(['new', 'new']);
+        const [first] = await file();
+        expect(readdirSync(vault).sort()).toEqual(['Offer 比较- Google vs Meta.md', 'Visa timeline 2026.md']);
+        expect((await file()).map(entry => entry.status)).toEqual(['unchanged', 'unchanged']);
+
+        // The note moved, was renamed, and holds a reply the site has removed since.
+        const moved = join(vault, 'Offers', 'Google or Meta.md');
+        mkdirSync(join(vault, 'Offers'));
+        const text = readFileSync(first.note, 'utf8');
+        const marker = text.match(/^<!-- post:(\d+) -->$/m)![0];
+        writeFileSync(moved, text.replace(marker, `<!-- post:7 -->\n**gone** - *2026-01-01T00:00:00.000Z*\n\nRemoved advice.\n\n---\n\n${marker}`));
+        writeFileSync(first.note, 'A note of my own.');
+        const again = (await file()).find(entry => entry.note === moved)!;
+        expect(again).toMatchObject({ status: 'updated', changes: { added: [], edited: [], removed: ['7'] } });
+        const updated = readFileSync(moved, 'utf8');
+        expect(updated).toContain('No longer on the site');
+        expect(updated).toContain('Removed advice.');
+        expect(readFileSync(first.note, 'utf8')).toBe('A note of my own.');
     });
 
     test('batch writes one file per URL and reports failures', async () => {

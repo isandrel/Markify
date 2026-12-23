@@ -360,6 +360,17 @@ template = """
 ## Comments ({count})
 """
 
+# ─── Updating a saved thread ─────────────────────────────────────────
+# Used by `markify file`; must match [comment], [reply], [document] and [replies_gap] above.
+[snapshot]
+post_pattern = '^<!-- post:(\d+) -->$'
+gap_pattern  = '^\*\d+ more replies are not included \(.*\)\.\*$'
+volatile = [
+    '^\*\*.+\*\*.* - \*\d{4}-\d{2}-\d{2}T[^*]+\*.*$',  # Author, date and counts of a post
+    '^\*\*Views:\*\* .*$',
+    '^## Comments \(\d+\)$',
+]
+
 # ─── Filename Templates ──────────────────────────────────────────────
 [filename]
 single     = "{title}"

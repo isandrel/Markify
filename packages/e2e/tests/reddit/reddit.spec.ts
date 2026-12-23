@@ -23,7 +23,7 @@ test.describe('reddit: post page', () => {
         expect(frontmatter(text)).toMatchObject({ title: post.title, author: 'neo', date: '2026-01-01T00:00:00.000Z', tags: ['reddit', 'r/programming', 'Show-off'], score: 42, replies: 9 });
         for (const fragment of [
             'It converts **threads** to Markdown.\n\n![diagram](https://preview.redd.it/img1.png?width=640&s=abc)\n\n```js\nconsole.log("hi")\n```',
-            '---\n\n## Comments (9)',
+            '---\n\n## Comments (9)\n\n<!-- post:c1 -->',
             '**u/trinity** · 9 points · *2026-01-01T00:01:00.000Z*\n\nNice work.',
             '> **u/neo** · 8 points · *2026-01-01T00:02:00.000Z*\n>\n> Thanks!',
             '> > **u/morpheus** · 7 points',

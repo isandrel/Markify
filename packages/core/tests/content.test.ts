@@ -446,7 +446,7 @@ describe('Reddit', () => {
         expect(all.calls.map(url => new URL(url).pathname)).toEqual(['/comments/p1.json', '/api/morechildren.json', '/api/morechildren.json', '/comments/p1/_/c1.json']);
         expect(new URL(all.calls[1]).searchParams.get('children')!.split(',')).toHaveLength(100);
         expect(markdown).toContain('## Comments (152)');
-        expect(markdown).toContain('**u/ac1** · 1 points · *2026-01-01T00:00:00.000Z*\n\nbody c1\n\n> **u/ad1** · 1 points');
+        expect(markdown).toContain('**u/ac1** · 1 points · *2026-01-01T00:00:00.000Z*\n\nbody c1\n\n> <!-- post:d1 -->\n> **u/ad1** · 1 points');
         expect(markdown).not.toContain('not included');
 
         const capped = await fetchRedditContent('p1', site(), reddit(1));

@@ -89,6 +89,8 @@ export interface AgentHost {
     /** Rows of the current listing page, or null when the page is not a listing. */
     listRows(): Promise<AgentItem[] | null>;
     history(siteId: string): Promise<{ id: string; title: string; downloadedAt: string; type: string }[]>;
+    /** One light request: whether a saved thread has new activity since it was saved. */
+    changed(id: string): Promise<boolean>;
     /** Downloads a ZIP named like a batch download, records history, returns the archive name. */
     downloadZip(items: { id: string; title: string; markdown: string; metadata?: Record<string, unknown> }[]): Promise<string>;
     delay(signal?: AbortSignal): Promise<void>;
@@ -213,13 +215,13 @@ export function createAgentApi(host: AgentHost) {
         },
         {
             name: 'exportMany',
-            description: `Convert several threads (at most ${MAX_BATCH}) one after another with the site's pause between them. Threads already in the download history are skipped without a request (refetch: true asks again), so calling it with the same list resumes a batch. Returns one result per target, in order; a failed thread does not stop the rest, but a rate limit or human check does: \`stopped\` then says why and which targets remain. With zip true, also downloads a ZIP of the successes.`,
+            description: `Convert several threads (at most ${MAX_BATCH}) one after another with the site's pause between them. Threads already in the download history are skipped without a request (refetch: true exports them again; refetch: "changed" asks for their state and exports the ones with new activity), so calling it with the same list resumes a batch. Returns one result per target, in order; a failed thread does not stop the rest, but a rate limit or human check does: \`stopped\` then says why and which targets remain. With zip true, also downloads a ZIP of the successes.`,
             input: {
                 type: 'object',
                 properties: {
                     targets: { type: 'array', items: targetSchema, minItems: 1, maxItems: MAX_BATCH },
                     zip: { type: 'boolean', default: false, description: 'Also download a ZIP of the successful exports and record them in history' },
-                    refetch: { type: 'boolean', default: false, description: 'Export threads that are already in the download history again' },
+                    refetch: { enum: [false, true, 'changed'], default: false, description: 'Export threads that are already in the download history again: all of them, or only the ones with new activity (one light request each)' },
                     markdown: { type: 'boolean', default: true, description: 'Return the Markdown of each thread; false returns only names, metadata and reports (use it with zip)' },
                 },
                 required: ['targets'],
@@ -232,15 +234,27 @@ export function createAgentApi(host: AgentHost) {
                 // Titles from the current listing name files when the API has none (Discourse /raw/).
                 const titles = new Map((await host.listRows().catch(() => null) ?? []).map(item => [item.id, item.title]));
                 const profile = site();
-                const saved = new Map(args.refetch ? [] : (await host.history(profile.site.id)).map(entry => [entry.id, entry]));
+                const saved = new Map(args.refetch === true ? [] : (await host.history(profile.site.id)).map(entry => [entry.id, entry]));
                 const results: ExportResult[] = [];
                 let stopped: { code: string; message: string; remaining: unknown[] } | undefined;
                 let asked = false;
                 for (const [index, target] of targets.entries()) {
                     const done = savedEntry(target, profile, saved);
-                    if (done) { results.push(done); continue; }
+                    if (done && args.refetch !== 'changed') { results.push(done); continue; }
                     if (asked) await host.delay();
                     asked = true;
+                    if (done?.ok) {
+                        try {
+                            if (!await host.changed(done.id)) { results.push(done); continue; }
+                        } catch (error) {
+                            const failure = errorOf(error);
+                            results.push({ ok: false, site: done.site, id: done.id, url: done.url, error: failure });
+                            if (!stopsBatch(failure)) continue;
+                            stopped = { ...failure, remaining: targets.slice(index) };
+                            break;
+                        }
+                        await host.delay();
+                    }
                     const id = typeof target === 'number' || /^\d+$/.test(String(target)) ? String(target) : undefined;
                     const result = await exportOne(target, { title: id ? titles.get(id) : undefined });
                     results.push(result);

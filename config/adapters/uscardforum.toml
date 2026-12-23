@@ -140,6 +140,10 @@ source_url = "{base_url}/t/{topic_id}"
 # ─── Page separator ──────────────────────────────────────────────────
 
 
+# Updating a saved topic with `markify file`. /raw/ starts each post with "name | time | #number".
+[snapshot]
+post_pattern = '^\S+ \| \d{4}-\d{2}-\d{2}[^|]* \| #(\d+)$'
+
 # ─── Filename Templates ──────────────────────────────────────────────
 [filename]
 single     = "{title}"
