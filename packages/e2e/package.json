@@ -16,7 +16,7 @@
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.12.1",
-    "@playwright/test": "1.56.1",
+    "@playwright/test": "1.66.1",
     "@types/node": "^25.1.0",
     "fflate": "^0.8.2",
     "systemjs": "6.15.1",
