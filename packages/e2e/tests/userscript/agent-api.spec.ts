@@ -88,7 +88,7 @@ test.describe('AI console API (window.markify)', () => {
         expect(result!.value.zip).toBe(zip.name);
         expect(Object.keys(zip.files).sort()).toEqual(['1001 - Offer 比较- Google vs Meta.md', '1007 - Exactly one page of replies.md']);
         expect(zip.files['1001 - Offer 比较- Google vs Meta.md']).toContain('# Offer 比较: Google vs Meta');
-        await expect.poll(() => Object.keys(markify.store.get('markify_download_history') as object).sort())
+        await expect.poll(() => Object.keys(markify.store.get('markify_download_history') as object ?? {}).sort())
             .toEqual(['1point3acres:1001', '1point3acres:1002', '1point3acres:1007']);
     });
 

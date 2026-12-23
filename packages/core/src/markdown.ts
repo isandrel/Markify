@@ -100,13 +100,13 @@ export function renderTemplate(template: string, values: Record<string, unknown>
 export function renderFrontmatter(template: string, values: Record<string, unknown>): string {
     return template.split('\n').map(line => {
         if (!/\{\w+\}/.test(line)) return line;
-        const match = line.match(/^(\s*(?:[^:#]+:\s*|-\s+))(.*)$/);
-        if (!match) return renderTemplate(line, values);
-        let scalar = match[2];
+        const key = /^\s*(?:[^\s:#][^:#]*:|-(?=\s))\s*/.exec(line)?.[0];
+        if (!key) return renderTemplate(line, values);
+        let scalar = line.slice(key.length);
         if ((scalar.startsWith('"') && scalar.endsWith('"')) || (scalar.startsWith("'") && scalar.endsWith("'"))) scalar = scalar.slice(1, -1);
         const exact = scalar.match(/^\{(\w+)\}$/);
         const value = exact && Object.prototype.hasOwnProperty.call(values, exact[1])
             ? values[exact[1]] : renderTemplate(scalar, values);
-        return match[1] + JSON.stringify(value ?? '');
+        return key + JSON.stringify(value ?? '');
     }).join('\n');
 }

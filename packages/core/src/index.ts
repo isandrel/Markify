@@ -68,7 +68,6 @@ export {
     replacePlaceholders,
     applyCommentTemplate,
     applyDocumentTemplate,
-    parseForumPosts,
     defaultTemplates,
 } from './templates';
 export type { MarkdownTemplates } from './templates';

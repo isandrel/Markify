@@ -9,6 +9,10 @@ import type { ApiConversionContext, HttpFetcher, SiteMetadata, ThreadState } fro
 import { interpolate } from '../config';
 import { ConversionError, assertNotAborted } from '../errors';
 import { bodyToMarkdown, renderTemplate } from '../markdown';
+import {
+    COMMENT, attributes, escapeHtml, findTag, findTags, hasClass, innerHtml, openTag, plainText, rewriteHtml, scanHtml, textContent, within,
+    type HtmlAttributes, type HtmlRange, type HtmlSource, type HtmlTag,
+} from '../utils/html';
 import { record, isRecord, textField, requestOptions, request, requireOk, pageDelay, type JsonRecord } from './protocol';
 
 const DEFAULT_COMMENT = '**#{index} {author}** · *{date}*\n\n{content}\n';
@@ -27,36 +31,6 @@ export interface DiscuzPage {
     posts: DiscuzPost[];
 }
 
-/** The inside of the element whose opening tag ends at `start`, counting nested tags of the same name. */
-function inner(source: string, start: number, tag: string): string | undefined {
-    const pattern = new RegExp(`<(/?)${tag}\\b[^>]*>`, 'gi');
-    pattern.lastIndex = start;
-    let depth = 1;
-    for (let match = pattern.exec(source); match; match = pattern.exec(source)) {
-        depth += match[1] ? -1 : 1;
-        if (!depth) return source.slice(start, match.index);
-    }
-    return undefined;
-}
-
-/** Removes every element opening with `opening` (and its contents). */
-function removeAll(source: string, opening: RegExp, tag: string): string {
-    let out = source;
-    for (let match = opening.exec(out); match; match = opening.exec(out)) {
-        const body = inner(out, match.index + match[0].length, tag);
-        if (body === undefined) break;
-        const end = out.indexOf('>', match.index + match[0].length + body.length) + 1;
-        out = out.slice(0, match.index) + out.slice(end);
-        opening.lastIndex = match.index;
-    }
-    return out;
-}
-
-const decodeEntities = (text: string) => text
-    .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'")
-    .replace(/&#(\d+);/g, (_, code: string) => String.fromCodePoint(Number(code))).replace(/&amp;/g, '&');
-const textOf = (html: string) => decodeEntities(html.replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim();
-
 /**
  * "2026-10-15 12:58" or "2022-5-5 21:44:42", in the forum's time zone, to ISO.
  * Anything else ("昨天 12:58", "3 天前") is kept as the site showed it.
@@ -70,79 +44,102 @@ export function parseForumDate(text: string, utcOffset = '+08:00'): string {
     return Number.isFinite(time) ? new Date(time).toISOString() : text.trim();
 }
 
+const HIDDEN = /^display:\s*none;?$/i;
+/** Anti-copy filler, and download/zoom pop-ups beside attachments: in the page, never shown as text. */
+const isNoise = (name: string, values: HtmlAttributes): boolean =>
+    name === COMMENT || name === 'script' || name === 'style'
+    || (name === 'font' && values.class === 'jammer')
+    || ((name === 'span' || name === 'div') && HIDDEN.test((values.style ?? '').trim()))
+    || (name === 'div' && hasClass(values, 'tip_4'));
+
+/** `[code]` as the page shows it: one <li> per line, and a "copy" link beside them. */
+function codeBlock(html: HtmlSource, block: HtmlTag): string | undefined {
+    const list = findTag(html, 'ol', undefined, within(block));
+    if (!list) return undefined;
+    const items = [...findTags(html, 'li', undefined, within(list))];
+    const end = list.close?.start ?? block.close?.start;
+    const lines = items.map((item, index) => textContent(html.source.slice(item.end, items[index + 1]?.start ?? end)).trimEnd());
+    return `<pre><code>${escapeHtml(lines.join('\n'))}</code></pre>`;
+}
+
 /** Post bodies use lazy images, code blocks, anti-copy noise and hidden pop-ups; make them plain HTML. */
-function cleanBody(html: string, pageUrl: string): string {
-    let body = html
-        .replace(/<script\b[\s\S]*?<\/script>/gi, '').replace(/<style\b[\s\S]*?<\/style>/gi, '').replace(/<!--[\s\S]*?-->/g, '')
-        // Anti-copy noise some forums insert between words.
-        .replace(/<font class="jammer">[\s\S]*?<\/font>/gi, '')
-        .replace(/<span style="display:\s*none">[\s\S]*?<\/span>/gi, '')
-        .replace(/<\/?ignore_js_op>/gi, '');
-    // Download/zoom pop-ups beside attachments.
-    body = removeAll(body, /<div[^>]*class="tip tip_4[^"]*"[^>]*>/gi, 'div');
-    body = removeAll(body, /<div[^>]*style="display:\s*none;?"[^>]*>/gi, 'div');
-    // [code]: one <li> per line.
-    body = body.replace(/<div class="blockcode">([\s\S]*?)<em[^>]*>[^<]*<\/em>\s*<\/div>/gi, (_, code: string) => {
-        const lines = [...code.matchAll(/<li>([\s\S]*?)(?=<li>|<\/ol>)/gi)].map(([, line]) => decodeEntities(line.replace(/<br\s*\/?>/gi, '').replace(/<[^>]+>/g, '')).replace(/\s+$/, ''));
-        return `<pre><code>${lines.join('\n').replace(/&/g, '&amp;').replace(/</g, '&lt;')}</code></pre>`;
-    });
-    // Smilies would become noise images.
-    body = body.replace(/<img[^>]*\ssmilieid="[^"]*"[^>]*>/gi, '');
-    // Lazy images: the real file is in zoomfile/file; src is a placeholder.
-    body = body.replace(/<img\b[^>]*>/gi, image => {
-        const real = /\szoomfile="([^"]+)"/i.exec(image)?.[1] ?? /\sfile="([^"]+)"/i.exec(image)?.[1];
-        return real ? image.replace(/\ssrc="[^"]*"/i, '').replace(/^<img/i, `<img src="${real}"`) : image;
-    });
-    // Site-relative links and images, against the page they came from.
-    return body.replace(/(\s(?:href|src)=")([^"]+)"/gi, (whole, attr: string, url: string) => {
-        if (/^(?:[a-z]+:|#)/i.test(url)) return whole;
-        try { return `${attr}${new URL(decodeEntities(url), pageUrl).href}"`; } catch { return whole; }
+function cleanBody(body: string, pageUrl: string): string {
+    const absolute = (url: string) => {
+        if (/^(?:[a-z]+:|#)/i.test(url)) return url;
+        try { return new URL(url, pageUrl).href; } catch { return url; }
+    };
+    return rewriteHtml(body, (tag, html) => {
+        if (tag.name === 'ignore_js_op') return { tag: '' };
+        const values = attributes(tag);
+        if (isNoise(tag.name, values)) return { element: '' };
+        if (tag.name === 'div' && hasClass(values, 'blockcode')) {
+            const code = codeBlock(html, tag);
+            return code === undefined ? undefined : { element: code };
+        }
+        const changed = { ...values };
+        if (tag.name === 'img') {
+            // Smilies would become noise images.
+            if (values.smilieid) return { tag: '' };
+            // Lazy images: the real file is in zoomfile/file; src is a placeholder.
+            const real = values.zoomfile || values.file;
+            if (real) changed.src = real;
+        }
+        // Site-relative links and images, against the page they came from.
+        for (const name of ['href', 'src']) if (changed[name]) changed[name] = absolute(changed[name]);
+        return changed.href === values.href && changed.src === values.src ? undefined : { tag: openTag(tag.name, changed) };
     });
 }
 
+const byId = (id: string) => (values: HtmlAttributes) => values.id === id;
+const POST_ID = /^post_(\d+)$/;
+
 /** One thread page. Throws the forum's own message when it shows one instead (no permission, rate limit, deleted). */
 export function parseDiscuzPage(source: string, pageUrl: string, utcOffset?: string): DiscuzPage {
-    const notice = /<div id="messagetext"[^>]*>([\s\S]*?)<\/div>/i.exec(source);
-    if (notice && !/id="postlist"/.test(source)) {
-        const message = textOf(/<p>([\s\S]*?)<\/p>/i.exec(notice[1])?.[1] ?? notice[1]) || 'The forum refused the page';
+    const html = scanHtml(source);
+    const inner = (tag: HtmlTag | undefined) => innerHtml(html, tag);
+    const notice = findTag(html, 'div', byId('messagetext'));
+    if (notice && !findTag(html, undefined, byId('postlist'))) {
+        const message = plainText(inner(findTag(html, 'p', undefined, within(notice))) ?? inner(notice) ?? '') || 'The forum refused the page';
         throw new ConversionError('ACCESS_DENIED', message, { stage: 'thread' });
     }
-    const posts: DiscuzPost[] = [];
     // A post runs to the next one: templates and signatures leave divs unclosed, so their nesting can't be trusted.
-    const starts = [...source.matchAll(/<div id="post_(\d+)"[^>]*>/g)];
-    for (const [index, match] of starts.entries()) {
-        const pid = match[1];
-        const end = starts[index + 1]?.index ?? source.indexOf('id="postlistreply"', match.index!);
-        const block = source.slice(match.index! + match[0].length, end > match.index! ? end : undefined);
-        const message = new RegExp(`<td[^>]*id="postmessage_${pid}"[^>]*>`, 'i').exec(block);
-        let html = message ? inner(block, message.index + message[0].length, 'td') ?? '' : '';
+    const starts = [...findTags(html, 'div', values => POST_ID.test(values.id ?? ''))];
+    const listEnd = starts.length ? findTag(html, undefined, byId('postlistreply'), { after: starts[starts.length - 1] }) : undefined;
+    const posts = starts.map((start, index): DiscuzPost => {
+        const pid = POST_ID.exec(attributes(start).id)![1];
+        const range: HtmlRange = { after: start, before: starts[index + 1] ?? listEnd };
+        const find = (name: string | undefined, where?: (values: HtmlAttributes) => boolean, after = start) => findTag(html, name, where, { ...range, after });
         // A post hidden by a moderator, or behind a reading permission, shows a notice instead.
-        if (!message) html = /<div class="locked">([\s\S]*?)<\/div>/i.exec(block)?.[1] ?? '';
+        const message = find('td', byId(`postmessage_${pid}`)) ?? find('div', values => hasClass(values, 'locked'));
         // Attachments listed under the post body.
-        const attachments = /<div class="pattl">/i.exec(block);
-        if (attachments) html += inner(block, attachments.index + attachments[0].length, 'div') ?? '';
-        const floor = Number(new RegExp(`id="postnum${pid}"[^>]*>\\s*<em>(\\d+)</em>`, 'i').exec(block)?.[1]);
-        const authorBlock = /id="favatar\d+"[\s\S]*?<div class="authi">([\s\S]*?)<\/div>/i.exec(block)?.[1];
-        const posted = new RegExp(`<em id="authorposton${pid}">([\\s\\S]*?)</em>`, 'i').exec(block)?.[1] ?? '';
-        const stamp = /<span title="([^"]+)"/i.exec(posted)?.[1] ?? textOf(posted).replace(/^发表于\s*/, '');
-        posts.push({
+        const attachments = find('div', values => hasClass(values, 'pattl'));
+        const number = find(undefined, byId(`postnum${pid}`));
+        const floor = Number(plainText(inner(number && find('em', undefined, number)) ?? '') || NaN);
+        const avatar = find(undefined, values => /^favatar\d+$/.test(values.id ?? ''));
+        const author = avatar && find('div', values => hasClass(values, 'authi'), avatar);
+        const posted = find('em', byId(`authorposton${pid}`));
+        const stamp = posted && findTag(html, 'span', values => Boolean(values.title), within(posted));
+        const date = stamp ? attributes(stamp).title : plainText(inner(posted) ?? '').replace(/^发表于\s*/, '');
+        return {
             pid, floor: Number.isInteger(floor) && floor > 0 ? floor : 0,
-            author: authorBlock ? textOf(authorBlock) : '',
-            date: parseForumDate(stamp, utcOffset),
-            html: cleanBody(html, pageUrl),
-        });
-    }
-    const crumbs = /<div id="pt"[^>]*>([\s\S]*?)<\/div>\s*<\/div>/i.exec(source)?.[1] ?? '';
-    const boards = [...crumbs.matchAll(/<a href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi)].filter(([, href]) => /forum-\d+-\d+\.html|mod=forumdisplay/.test(href));
+            author: plainText(inner(author) ?? ''),
+            date: parseForumDate(date, utcOffset),
+            html: cleanBody((inner(message) ?? '') + (inner(attachments) ?? ''), pageUrl),
+        };
+    });
+    const inside = (tag: HtmlTag | undefined, name: string, where?: (values: HtmlAttributes) => boolean) => (tag ? [...findTags(html, name, where, within(tag))] : []);
+    const boards = inside(findTag(html, 'div', byId('pt')), 'a', values => /forum-\d+-\d+\.html|mod=forumdisplay/.test(values.href ?? ''));
+    // "查看:" and its number are two spans side by side.
+    const spans = [...findTags(html, 'span')];
     const count = (label: string) => {
-        const value = new RegExp(`${label}:?</span>\\s*<span[^>]*>\\s*(\\d+)`).exec(source)?.[1];
-        return value ? Number(value) : undefined;
+        const beside = spans.filter((_, index) => index > 0 && [label, `${label}:`].includes(inner(spans[index - 1])?.trim() ?? ''));
+        return beside.map(span => parseInt(inner(span) ?? '', 10)).find(Number.isInteger);
     };
     const pageCount = Number(/title="共\s*(\d+)\s*页"/.exec(source)?.[1] ?? 1);
     return {
-        title: (() => { const raw = /<span id="thread_subject"[^>]*>([\s\S]*?)<\/span>/i.exec(source)?.[1]; return raw ? textOf(raw) : undefined; })(),
-        forum: boards.length ? textOf(boards[boards.length - 1][2]) : undefined,
-        tags: [...new Set([...(/<div class="ptg[^"]*"[^>]*>([\s\S]*?)<\/div>/i.exec(source)?.[1] ?? '').matchAll(/<a[^>]*>([\s\S]*?)<\/a>/gi)].map(([, tag]) => textOf(tag)).filter(Boolean))],
+        title: plainText(inner(findTag(html, 'span', byId('thread_subject'))) ?? '') || undefined,
+        forum: boards.length ? plainText(inner(boards[boards.length - 1]) ?? '') : undefined,
+        tags: [...new Set(inside(findTag(html, 'div', values => hasClass(values, 'ptg')), 'a').map(tag => plainText(inner(tag) ?? '')).filter(Boolean))],
         views: count('查看'),
         replies: count('回复'),
         pages: Number.isInteger(pageCount) && pageCount > 0 ? pageCount : 1,

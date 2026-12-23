@@ -114,34 +114,3 @@ export function applyDocumentTemplate(
 ): string {
     return replacePlaceholders(template, data);
 }
-
-/**
- * Parse forum raw markdown to extract individual posts
- */
-export function parseForumPosts(rawMarkdown: string): Array<{
-    author?: string;
-    date?: string;
-    content: string;
-}> {
-    const posts: Array<{ author?: string; date?: string; content: string }> = [];
-
-    // Split by common forum post markers
-    const sections = rawMarkdown.split(/\n(?=#{1,3}\s)/); // Split on headers
-
-    for (const section of sections) {
-        if (section.trim().length === 0) continue;
-
-        // Extract author from header if present
-        const authorMatch = section.match(/^#{1,3}\s*(.+?)(?:\s*-\s*(.+?))?$/m);
-        const author = authorMatch ? authorMatch[1].trim() : undefined;
-        const date = authorMatch && authorMatch[2] ? authorMatch[2].trim() : undefined;
-
-        posts.push({
-            author,
-            date,
-            content: section,
-        });
-    }
-
-    return posts.length > 0 ? posts : [{ content: rawMarkdown }];
-}

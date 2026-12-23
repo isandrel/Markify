@@ -72,21 +72,34 @@ export interface SiteAdapter {
 // Re-export SiteMetadata from types for convenience
 export type { SiteMetadata } from '../types';
 
+/** `*` stands for any text, everything else for itself. */
+function matchesWildcard(text: string, pattern: string): boolean {
+    const [first, ...rest] = pattern.split('*');
+    const last = rest.pop();
+    if (last === undefined) return text === pattern;
+    if (!text.startsWith(first)) return false;
+    let at = first.length;
+    for (const part of rest) {
+        const found = text.indexOf(part, at);
+        if (found < 0) return false;
+        at = found + part.length;
+    }
+    return text.length - at >= last.length && text.endsWith(last);
+}
+
 /**
- * Test if a URL matches a pattern
+ * Test if a URL matches a pattern. In `scheme://host/path` each part is compared
+ * with its own part of the URL, so a wildcard in the host never reaches into the
+ * path of another site.
  */
 export function matchesPattern(url: string, pattern: string | RegExp): boolean {
-    if (pattern instanceof RegExp) {
-        return pattern.test(url);
-    }
-
-    // Convert wildcard pattern to regex
-    const regexPattern = pattern
-        .replace(/[.+?^${}()|[\]\\]/g, '\\$&') // Escape special chars
-        .replace(/\*/g, '.*'); // Convert * to .*
-
-    const regex = new RegExp(`^${regexPattern}$`);
-    return regex.test(url);
+    if (pattern instanceof RegExp) return pattern.test(url);
+    const [, scheme, host, path] = /^([^:/]+):\/\/([^/]+)(\/.*)$/.exec(pattern) ?? [];
+    if (scheme === undefined) return matchesWildcard(url, pattern);
+    let target: URL;
+    try { target = new URL(url); } catch { return false; }
+    return matchesWildcard(target.protocol, `${scheme}:`) && matchesWildcard(target.host, host)
+        && matchesWildcard(target.pathname + target.search + target.hash, path);
 }
 
 /**
