@@ -1,6 +1,7 @@
 /** Requests of the CLI and MCP server: they say what they are, pause between pages, and report a refusal as it is. */
 import { ConversionError } from '../errors';
 import type { HttpFetcher } from '../types';
+import { attributes, findTags, scanHtml } from './html';
 
 /**
  * The User-Agent to send: the caller's own, else the browser's when running inside
@@ -76,6 +77,16 @@ export function buildHeaders(
     };
 }
 
+/** `<meta charset="gbk">`, or the older `<meta content="text/html; charset=gbk">`. */
+function metaCharset(head: string): string | undefined {
+    for (const tag of findTags(scanHtml(head), 'meta')) {
+        const values = attributes(tag);
+        const charset = values.charset || /charset=([\w-]+)/i.exec(values.content ?? '')?.[1];
+        if (charset) return charset;
+    }
+    return undefined;
+}
+
 /**
  * A response body as text, in the charset the site declared. `Response.text()`
  * always decodes UTF-8, which garbles GBK/GB18030 pages (many Discuz! forums):
@@ -84,7 +95,7 @@ export function buildHeaders(
 export async function responseText(response: { headers: { get(name: string): string | null }; arrayBuffer(): Promise<ArrayBuffer> }): Promise<string> {
     const bytes = new Uint8Array(await response.arrayBuffer());
     const declared = /charset=["']?([\w-]+)/i.exec(response.headers.get('content-type') ?? '')?.[1]
-        ?? /<meta[^>]+charset=["']?([\w-]+)/i.exec(new TextDecoder('latin1').decode(bytes.subarray(0, 2048)))?.[1];
+        ?? metaCharset(new TextDecoder('latin1').decode(bytes.subarray(0, 2048)));
     let charset = (declared ?? 'utf-8').toLowerCase();
     // GB2312 and GBK pages often use characters only GB18030 names.
     if (charset === 'gb2312' || charset === 'gbk') charset = 'gb18030';

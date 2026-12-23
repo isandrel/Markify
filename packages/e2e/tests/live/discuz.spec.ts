@@ -40,7 +40,8 @@ for (const site of sites) {
         async function discover(markify: MarkifyBrowser): Promise<Thread[]> {
             if (discovered) return discovered;
             const { status, text } = await get(markify, `${site.base}/forum.php?mod=guide&view=new`);
-            const notice = /<div id="messagetext"[^>]*>[\s\S]*?<p>([\s\S]*?)<\/p>/.exec(text)?.[1]?.replace(/<[^>]+>/g, '').trim();
+            const refusal = text.indexOf('<div id="messagetext"');
+            const notice = refusal < 0 ? undefined : /<p>([^<]+)/.exec(text.slice(refusal))?.[1].trim();
             if (status === 403 || status === 503 || notice) skipBlocked(`${site.name} answered HTTP ${status}${notice ? ` with "${notice}"` : ''}`);
             expect(status, 'guide page').toBe(200);
             const threads = [...text.matchAll(/<tbody id="normalthread_(\d+)"[^>]*>([\s\S]*?)<\/tbody>/g)].map(([, id, row]) => ({

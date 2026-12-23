@@ -287,7 +287,7 @@ export async function fetchForumApiContent(
     const downloadedAt = new Date().toISOString();
     const values = {
         title, author, posted_at: postedAt, updated_at: updatedAt, downloaded_at: downloadedAt,
-        url: `[${title.replace(/([\[\]])/g, '\\$1')}](${source})`,
+        url: `[${title.replace(/[\\[\]]/g, '\\$&')}](${source})`,
         views, replies, favorites,
     };
     const frontmatter = extendFrontmatter(

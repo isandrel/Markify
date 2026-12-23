@@ -507,4 +507,14 @@ describe('Discuz!', () => {
         expect(page.posts[1].html).toBe('hi <a href="https://x.test/bbs/space-uid-1.html">u</a>');
         expect(page.pages).toBe(1);
     });
+
+    test('text with angle brackets and entities stays as the author wrote it', async () => {
+        const { parseDiscuzPage } = await import('../src/adapters/discuz');
+        const { bodyToMarkdown } = await import('../src/markdown');
+        const body = 'if a < b and c > d, use vector&lt;int&gt; and write &amp;lt; as src="/x"'
+            + '<!-- hidden <b>note</b> --><script>if (1 < 2) document.write("<b>ad</b>")</script><font class="jammer">x7</font><span style="display:none">y8</span>';
+        const page = parseDiscuzPage(`<span id="thread_subject">map&lt;K,V&gt; &amp;amp; a < b</span><div id="post_1"><td class="t_f" id="postmessage_1">${body}</td></div>`, 'https://x.test/');
+        expect(page.title).toBe('map<K,V> &amp; a < b');
+        expect(bodyToMarkdown(page.posts[0].html, 'html')).toBe('if a < b and c > d, use vector<int> and write &lt; as src="/x"');
+    });
 });

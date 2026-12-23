@@ -7,6 +7,7 @@ import type { ApiConversionContext, HttpFetcher, SiteMetadata, ThreadState } fro
 import { interpolate } from '../config';
 import { ConversionError, assertNotAborted } from '../errors';
 import { bodyToMarkdown, renderTemplate } from '../markdown';
+import { attributes, findTag, findTags, hasClass, innerHtml, scanHtml, within, type HtmlTag } from '../utils/html';
 import { record, isRecord, textField, numberField, dateField, requestOptions, request, requireOk, pageDelay, type JsonRecord } from './protocol';
 
 const DEFAULT_COMMENT = '\n**#{index} {author}** · *{date}*\n\n{content}\n';
@@ -59,21 +60,13 @@ function absolute(html: string, base: string): string {
 // Consecutive <br>s become lines of spaces; keep them as blank lines.
 const html = (body: string, base: string) => bodyToMarkdown(absolute(body, base), 'html').replace(/^[ \t]+$/gm, '').trim();
 
-/** The inside of the element whose opening tag ends at `start`, by counting nested divs. */
-function innerDiv(source: string, start: number): string | undefined {
-    const tag = /<(\/?)div\b[^>]*>/gi;
-    tag.lastIndex = start;
-    let depth = 1;
-    for (let match = tag.exec(source); match; match = tag.exec(source)) {
-        depth += match[1] ? -1 : 1;
-        if (!depth) return source.slice(start, match.index);
-    }
-    return undefined;
-}
-
 /** One reply as the page shows it; `floor` is the number replies refer to as #N. */
 export interface V2exReply { floor: number; author: string; date: string; html: string }
 export interface V2exPageDetails { supplements: Array<{ date: string; html: string }>; tags: string[]; replies: V2exReply[]; pages: number }
+
+// Paths of the links that name a member and a tag.
+const MEMBER = '/member/';
+const TAG = '/tag/';
 
 const decode = (value: string) => { try { return decodeURIComponent(value); } catch { return value; } };
 
@@ -83,41 +76,32 @@ function stampDate(stamp: string | undefined): string {
     return Number.isFinite(time) ? new Date(time).toISOString() : (stamp ?? '');
 }
 
-/** Each element opening with `opening`, as its inner HTML. */
-function blocks(source: string, opening: RegExp): Array<{ match: RegExpExecArray; inner: string }> {
-    const found: Array<{ match: RegExpExecArray; inner: string }> = [];
-    for (let match = opening.exec(source); match; match = opening.exec(source)) {
-        const inner = innerDiv(source, match.index + match[0].length);
-        if (inner !== undefined) found.push({ match, inner });
-    }
-    return found;
-}
-
-function innerOf(block: string, opening: RegExp): string | undefined {
-    const match = opening.exec(block);
-    return match ? innerDiv(block, match.index + match[0].length) : undefined;
-}
-
 /**
  * One page of a topic: supplements (附言) and tags, which the API lacks, and its
  * replies (100 a page), which the API serves from a cache that can lag behind.
  */
 export function parseV2exPage(source: string): V2exPageDetails {
+    const page = scanHtml(source);
+    const inner = (tag: HtmlTag | undefined) => innerHtml(page, tag);
+    const find = (name: string, className: string, inside: HtmlTag) => findTag(page, name, values => hasClass(values, className), within(inside));
     const supplements: V2exPageDetails['supplements'] = [];
-    for (const { inner } of blocks(source, /<div class="subtle">/g)) {
-        const body = innerOf(inner, /<div class="topic_content">/);
-        if (body !== undefined) supplements.push({ date: stampDate(/<span title="([^"]+)"/.exec(inner)?.[1]), html: body });
+    for (const block of findTags(page, 'div', values => hasClass(values, 'subtle'))) {
+        const body = inner(find('div', 'topic_content', block));
+        const stamp = findTag(page, 'span', values => Boolean(values.title), within(block));
+        if (body !== undefined) supplements.push({ date: stampDate(stamp && attributes(stamp).title), html: body });
     }
     const replies: V2exReply[] = [];
-    for (const { inner } of blocks(source, /<div id="r_\d+" class="[^"]*\bcell\b[^"]*">/g)) {
-        const body = innerOf(inner, /<div class="reply_content">/);
-        const floor = Number(/<span class="no">(\d+)<\/span>/.exec(inner)?.[1]);
+    for (const cell of findTags(page, 'div', values => /^r_\d+$/.test(values.id ?? '') && hasClass(values, 'cell'))) {
+        const body = inner(find('div', 'reply_content', cell));
+        const floor = Number(inner(find('span', 'no', cell)) || NaN);
         if (body === undefined || !Number.isInteger(floor)) continue;
-        const author = /<strong><a href="\/member\/([^"]+)"/.exec(inner)?.[1] ?? '';
-        replies.push({ floor, author: decode(author), date: stampDate(/<span class="ago" title="([^"]+)"/.exec(inner)?.[1]), html: body });
+        const member = findTag(page, 'a', values => (values.href ?? '').startsWith(MEMBER), within(cell));
+        const ago = find('span', 'ago', cell);
+        replies.push({ floor, author: member ? decode(attributes(member).href.slice(MEMBER.length)) : '', date: stampDate(ago && attributes(ago).title), html: body });
     }
-    const tags = [...source.matchAll(/<a href="\/tag\/([^"]+)" class="tag">/g)].map(([, name]) => decode(name));
-    const pages = Number(/<input type="number" class="page_input"[^>]*\smax="(\d+)"/.exec(source)?.[1] ?? 1);
+    const tags = [...findTags(page, 'a', values => hasClass(values, 'tag') && (values.href ?? '').startsWith(TAG))].map(tag => decode(attributes(tag).href.slice(TAG.length)));
+    const pager = findTag(page, 'input', values => hasClass(values, 'page_input'));
+    const pages = Number(pager ? attributes(pager).max : 1);
     return { supplements, tags: [...new Set(tags)], replies, pages: Number.isInteger(pages) && pages > 0 ? pages : 1 };
 }
 
