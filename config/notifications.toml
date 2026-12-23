@@ -18,6 +18,12 @@ conversion_failed = "Failed to convert page. Check console for details."
 download_failed   = "Failed to create ZIP: {error}"
 no_files          = "No files were successfully downloaded"
 
+# Watch mode
+watch_on      = "Watch is on for {site}. Keep a tab of it open; it looks every {minutes} minutes."
+watch_off     = "Watch is off for {site}."
+watch_saved   = "Watch saved {count} threads from {site}: {titles}"
+watch_stopped = "Watch stopped on {site}: {reason}. Turn it on again from the menu when the site works normally."
+
 # Batch messages
 batch_complete = "Successfully downloaded all {total} items!"
 batch_partial  = "Downloaded {success}/{total} items. {failed} failed."

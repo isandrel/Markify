@@ -55,6 +55,8 @@ export {
     parseForumDate,
 } from './adapters';
 export { createProfileAdapter, getProfileAdapters, findProfileAdapter, contentEngines, fetchThreadState } from './adapters/engines';
+export { fetchThreadList, matchWatchRules } from './adapters/watch';
+export type { ListedThread, WatchConfig, WatchHit } from './adapters/watch';
 export { classifyRoute, classifyRegistryRoute } from './adapters/routes';
 export type { SiteAdapter } from './adapters/base';
 export { ConversionError, stopsBatch } from './errors';

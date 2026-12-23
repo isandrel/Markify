@@ -50,6 +50,10 @@ interface NotificationConfig {
         batch_complete: string;
         stats_summary: string;
         clear_history_confirm: string;
+        watch_on: string;
+        watch_off: string;
+        watch_saved: string;
+        watch_stopped: string;
     };
     timeouts: {
         short: number;
@@ -158,6 +162,8 @@ interface PackageConfig {
             history: string;
             clear_history: string;
             reset_stats: string;
+            watch_on: string;
+            watch_off: string;
         };
     };
 }

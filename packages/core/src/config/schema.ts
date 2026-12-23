@@ -50,6 +50,40 @@ export const layoutSchema = z.strictObject({
     /** A row's last activity time (marks downloaded threads that changed since), read from this attribute or the text. */
     activity_selector: text.optional(), activity_attribute: text.optional(),
 });
+const regex = text.refine(value => { try { new RegExp(value, 'iu'); return true; } catch { return false; } }, 'Expected a valid regular expression');
+const watchFields = {
+    enabled: z.boolean(),
+    interval_minutes: z.number().int().min(15).max(1440),
+    max_saves: z.number().int().min(1).max(20),
+    min_new_replies: z.number().int().min(1).max(10000),
+};
+/** Watch mode: which threads of the site's list to save by themselves. Off unless the user turns it on. */
+export const watchSchema = z.strictObject({
+    enabled: watchFields.enabled.default(false),
+    /** The site's thread list as JSON, asked for once per round. */
+    list_endpoint: template(['base_url']),
+    items: path,
+    fields: z.strictObject({ id: path, title: path, replies: path.optional(), views: path.optional(), likes: path.optional(), created: path.optional(), tags: path.optional() }),
+    interval_minutes: watchFields.interval_minutes.default(60),
+    /** Most threads saved per round. */
+    max_saves: watchFields.max_saves.default(5),
+    /** New replies a saved thread needs before it is saved again. */
+    min_new_replies: watchFields.min_new_replies.default(20),
+    /** A thread that meets any rule is saved; within a rule every condition must hold. */
+    rules: z.array(z.strictObject({
+        name: text,
+        /** Searched in the title and tags, ignoring case. */
+        text: regex.optional(),
+        min_replies: z.number().int().min(1).optional(), min_views: z.number().int().min(1).optional(), min_likes: z.number().int().min(1).optional(),
+        max_age_hours: z.number().min(1).optional(),
+    }).refine(rule => Object.keys(rule).length > 1, 'Needs a condition')).min(1),
+});
+/** For overrides: what a user may change without touching the reviewed profile. */
+export const watchOverrideSchema = z.strictObject({
+    enabled: watchFields.enabled.optional(), interval_minutes: watchFields.interval_minutes.optional(),
+    max_saves: watchFields.max_saves.optional(), min_new_replies: watchFields.min_new_replies.optional(),
+    rules: watchSchema.shape.rules.optional(),
+});
 const bodyVars = ['title', 'author', 'posted_at', 'updated_at', 'downloaded_at', 'url', 'views', 'replies', 'favorites', 'frontmatter', 'date', 'content', 'comments', 'index', 'delimiter', 'count', 'nested', 'missing', 'reason', 'score', 'id', 'reply_to', 'stats', 'label', 'value'];
 export const templateBlockSchema = z.strictObject({ template: template(bodyVars) });
 const endpoint = template(['base_url', 'topic_id', 'thread_id', 'post_id', 'page', 'page_size', 'order', 'children']);
@@ -61,6 +95,7 @@ export const profileSchema = z.strictObject({
     routes: z.array(routeSchema).min(1),
     batch: z.strictObject({ layouts: z.array(layoutSchema).default([]), label_selector: text.optional(), label_attribute: text.optional() }).default({ layouts: [] }),
     runtime: runtimeSchema.prefault({}),
+    watch: watchSchema.optional(),
     api: z.strictObject({
         raw_endpoint: endpoint.optional(), json_endpoint: endpoint.optional(), thread_endpoint: endpoint.optional(), posts_endpoint: endpoint.optional(),
         /** v2ex-api: the topic's web page, for supplements and topic tags the API leaves out. */
@@ -142,6 +177,10 @@ export const profileSchema = z.strictObject({
     if (p.runtime.batch_min_ms !== undefined && p.runtime.batch_max_ms !== undefined && p.runtime.batch_min_ms > p.runtime.batch_max_ms) fail(['runtime', 'batch_min_ms'], 'Must not exceed batch_max_ms');
     if (p.api.options_endpoint && !p.api.options_endpoint.includes('{thread_id}')) fail(['api', 'options_endpoint'], 'Must include {thread_id}');
     if (p.api.nested_endpoint && !p.api.nested_endpoint.includes('{post_id}')) fail(['api', 'nested_endpoint'], 'Must include {post_id}');
+    if (p.watch) {
+        try { if (!p.site.origins.includes(new URL(p.watch.list_endpoint.replace('{base_url}', p.site.base_url)).origin)) fail(['watch', 'list_endpoint'], 'Must be on one of site.origins'); }
+        catch { fail(['watch', 'list_endpoint'], 'Invalid endpoint URL'); }
+    }
     for (const key of ['raw_endpoint', 'json_endpoint', 'thread_endpoint', 'posts_endpoint', 'nested_endpoint', 'options_endpoint', 'html_endpoint'] as const) {
         if (!p.api[key]) continue;
         try {

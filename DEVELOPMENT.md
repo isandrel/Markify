@@ -45,6 +45,8 @@ A `forum-json` profile can also map, all optional:
 - `api.options_endpoint` with `fields.has_options`, `fields.options` and `[[options]]`: the thread's form. The API sends ids and codes, `[[options]]` names them. Add an entry when a report says `option names`.
 - `api.fields.unsupported`: parts Markify cannot convert, so the report names them.
 
+`[watch]` in a profile gives a site watch mode: the JSON list to read, where its fields are, and the rules that pick a thread (`packages/core/src/adapters/watch.ts` finds them, `packages/userscript/src/watch.ts` runs the rounds). A site without the section has no watch mode.
+
 `[snapshot]` in a profile lets `markify file` update a saved thread (`packages/core/src/snapshot.ts`): `post_pattern` finds where a post starts and its id, `volatile` lists lines whose counts are not an edit, `gap_pattern` is the note an incomplete export leaves. Change them together with the templates they match. The texts it adds are in `config/templates.toml`.
 
 Every `forum-json` export reports what it holds (`ExportReport` in `packages/core/src/types.ts`): add to `missing` whenever a part of the thread is left out.

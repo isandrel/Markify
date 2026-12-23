@@ -25,6 +25,7 @@ function host(overrides: Partial<AgentHost> & { url?: string; profile?: AdapterC
         },
         listRows: async () => [{ id: '7', title: 'Seven', url: 'https://www.1point3acres.com/home/thread/7', downloaded: false }],
         history: async () => [],
+        watch: async () => null,
         changed: async id => { calls.push(`changed ${id}`); return id === '8'; },
         downloadZip: async items => { calls.push(`zip ${items.map(item => item.id).join(',')}`); return 'batch.zip'; },
         delay: async () => { calls.push('delay'); },
