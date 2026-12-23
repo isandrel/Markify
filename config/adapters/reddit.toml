@@ -101,9 +101,11 @@ tags            = ["reddit"]
 source_url      = "{base_url}/comments/{thread_id}"
 
 # One comment; replies are quoted one level deeper than their parent.
-# Variables: {author}, {score}, {date}, {content}
+# Variables: {author}, {score}, {date}, {content},
+#            {id} (kept in a hidden comment so a later export can be compared)
 [comment]
 template = """
+<!-- post:{id} -->
 **u/{author}** · {score} points · *{date}*
 
 {content}
@@ -116,6 +118,12 @@ template = """
 
 ## Comments ({count})
 """
+
+# Updating a saved post with `markify file`; must match [comment] and [comments_header] above.
+[snapshot]
+post_pattern = '^<!-- post:([a-z0-9]+) -->$'
+gap_pattern  = '^\*\d+ more (?:reply|replies) not included \(.*\)\.\*$'
+volatile     = ['^\*\*u/.+\*\* · .* points · \*.*\*$', '^## Comments \(\d+\)$']
 
 [filename]
 single     = "{title}"

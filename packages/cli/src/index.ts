@@ -5,6 +5,7 @@
  * Subcommands:
  *   markify convert <url>    Convert a single URL to Markdown
  *   markify batch <...urls>  Convert multiple URLs
+ *   markify file <...paths>  File exported threads into a folder, updating saved ones
  *   markify adapters         List available site adapters
  *   markify config           Show active configuration
  *
@@ -15,6 +16,7 @@ import { convert, listAdapters, hasSiteApi, getConfig, setConfig, routeLogsToStd
 import type { ConvertStrategy, MinimalDocument } from '@markify/core';
 import { fetchPage, pauseBetweenRequests, toolFetcher } from '@markify/core/utils/http';
 import { loadConfigFromDisk } from '@markify/core/config/disk';
+import { fileThreads } from './file';
 
 routeLogsToStderr();
 setConfig(loadConfigFromDisk());
@@ -66,6 +68,7 @@ ${bold('USAGE')}
 ${bold('COMMANDS')}
   ${green('convert')} <url>       Convert a single URL to Markdown
   ${green('batch')}   <...urls>   Convert multiple URLs to Markdown files
+  ${green('file')}    <...paths>  File exported threads into a folder, updating saved ones
   ${green('adapters')}            List available site adapters and their capabilities
   ${green('config')}              Show active configuration (loaded TOML values)
 
@@ -299,6 +302,52 @@ async function runBatch(args: string[]): Promise<void> {
     stderr(`\n${bold('Done:')} ${green(`${success} succeeded`)}${failed > 0 ? `, ${yellow(`${failed} failed`)}` : ''}`);
 }
 
+// ─── File subcommand ─────────────────────────────────────────────────
+
+function showFileHelp(): void {
+    console.log(`
+${bold('markify file')} — File exported threads into a folder of notes
+
+${bold('USAGE')}
+  ${cyan('markify file')} <file or folder> ... --into <folder> [options]
+
+${bold('DESCRIPTION')}
+  Copies exported threads (.md) into a folder, searched with its subfolders.
+  A thread that already has a note there updates that note instead: new replies
+  are added, and text that an edit or removal took off the site is kept and
+  marked. Threads are matched by their source address, whatever the file name.
+  Nothing is requested from any site, and the given files stay where they are.
+
+${bold('OPTIONS')}
+  --into <folder>  Folder of the saved notes (required)
+  --dry-run        Report what would happen without writing
+  --json           Output as JSON (for scripting)
+  -h, --help       Show this help
+`.trim());
+}
+
+function runFile(args: string[]): void {
+    if (args.length === 0 || hasFlag(args, '-h', '--help')) {
+        showFileHelp();
+        return;
+    }
+    const into = getFlagValue(args, '--into');
+    const inputs = args.filter((arg, index) => !arg.startsWith('-') && args[index - 1] !== '--into');
+    if (!into || !inputs.length) throw new Error('Give the exported files and --into <folder>');
+    const dryRun = hasFlag(args, '--dry-run');
+    const filed = fileThreads(inputs, into, { dryRun });
+    if (hasFlag(args, '--json')) {
+        console.log(JSON.stringify(filed, null, 2));
+        return;
+    }
+    for (const { status, source, note, reason, changes } of filed) {
+        const counts = changes ? ` ${dim(`+${changes.added.length} new, ${changes.edited.length} edited, ${changes.removed.length} removed`)}` : '';
+        console.log(`${status === 'skipped' ? yellow(status) : green(status)}  ${note ?? source}${counts}${reason ? `: ${reason}` : ''}`);
+    }
+    const total = (status: string) => filed.filter(entry => entry.status === status).length;
+    stderr(`${bold(dryRun ? 'Would file:' : 'Filed:')} ${['new', 'updated', 'unchanged', 'older', 'skipped'].map(status => `${total(status)} ${status}`).join(', ')}`);
+}
+
 // ─── Adapters subcommand ─────────────────────────────────────────────
 
 function showAdaptersHelp(): void {
@@ -437,6 +486,9 @@ async function main(): Promise<void> {
             break;
         case 'batch':
             await runBatch(commandArgs);
+            break;
+        case 'file':
+            runFile(commandArgs);
             break;
         case 'adapters':
             runAdapters(commandArgs);

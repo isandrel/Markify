@@ -75,9 +75,11 @@ await m.history();
 Saving a long list, for example your 1Point3Acres favorites (`/home/favorite`; scroll down to load all of them) or US Card Forum bookmarks:
 
 1. `list()` returns the rows, each with `downloaded`.
-2. Call `exportMany` with up to 50 ids. Threads already in the download history are skipped without a request, so calling it again with the same ids resumes where it stopped. `{ refetch: true }` exports them again.
+2. Call `exportMany` with up to 50 ids. Threads already in the download history are skipped without a request, so calling it again with the same ids resumes where it stopped. `{ refetch: true }` exports them again; `{ refetch: 'changed' }` asks for each saved thread's state (one light request) and exports only the ones with new activity.
 3. Read each result's `report`: `complete`, the number of `posts` and `replies`, and `missing`, which names every part the site has but the file does not, with the reason.
 4. If the answer has `stopped`, the site asked for a pause (`RATE_LIMITED`) or a human check (`CHALLENGE`). Nothing more was requested, and `remaining` lists the ids left. Wait, or let the user pass the check, before going on.
+
+To keep the files in a folder of notes, run `markify file ~/Downloads/export --into <notes folder>`. A thread that already has a note there updates it: new replies are added, and posts or text the site no longer has are kept and marked. Threads are matched by their source address, so notes can be moved and renamed. It makes no request; `--dry-run` shows what would happen.
 
 Limits:
 

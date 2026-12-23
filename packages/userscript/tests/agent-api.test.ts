@@ -25,6 +25,7 @@ function host(overrides: Partial<AgentHost> & { url?: string; profile?: AdapterC
         },
         listRows: async () => [{ id: '7', title: 'Seven', url: 'https://www.1point3acres.com/home/thread/7', downloaded: false }],
         history: async () => [],
+        changed: async id => { calls.push(`changed ${id}`); return id === '8'; },
         downloadZip: async items => { calls.push(`zip ${items.map(item => item.id).join(',')}`); return 'batch.zip'; },
         delay: async () => { calls.push('delay'); },
         token: async () => token,
@@ -139,6 +140,18 @@ describe('commands', () => {
         expect(calls.filter(call => call.startsWith('export'))).toHaveLength(2);
         expect(calls.at(-1)).toBe('zip 8');
         expect((await client.exportMany([7], { refetch: true })).results[0]).toMatchObject({ ok: true, markdown: 'text' });
+    });
+
+    test('exportMany with refetch: "changed" exports only saved threads with new activity', async () => {
+        const { value, calls } = host({ history: async () => ['7', '8'].map(id => ({ id, title: id, downloadedAt: '2026-01-01T00:00:00.000Z', type: 'batch' })) });
+        const client = await createAgentApi(value).root.connect(TOKEN) as Record<string, (...args: any[]) => Promise<any>>;
+        const { results } = await client.exportMany([7, 8], { refetch: 'changed' });
+        expect(results.map((result: { skipped?: boolean }) => !!result.skipped)).toEqual([true, false]);
+        expect(calls).toEqual(['changed 7', 'delay', 'changed 8', 'delay', 'export https://www.1point3acres.com/bbs/thread-8-1-1.html']);
+
+        const limited = host({ history: value.history, changed: async () => { throw Object.assign(new Error('slow down'), { code: 'RATE_LIMITED' }); } });
+        const stopped = await (await createAgentApi(limited.value).root.connect(TOKEN) as typeof client).exportMany([7, 8], { refetch: 'changed' });
+        expect(stopped.stopped).toMatchObject({ code: 'RATE_LIMITED', remaining: [7, 8] });
     });
 
     test('list refuses pages that are not listings', async () => {

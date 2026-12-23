@@ -101,6 +101,15 @@ export const profileSchema = z.strictObject({
     options: z.array(z.strictObject({ id: text, label: text, values: z.record(z.string(), text).optional() })).optional(),
     /** v2ex-api: one supplement (附言) under the topic body. */
     supplement: templateBlockSchema.optional(),
+    /** How a later export updates a saved file: how posts start and which lines change by themselves. Lines are matched without quote marks. */
+    snapshot: z.strictObject({
+        /** The line that starts a post; its first group is the post's id. */
+        post_pattern: pattern.refine(value => /\((?!\?)/.test(value), 'Must capture the post id'),
+        /** Lines with counts, which are not an edit. */
+        volatile: z.array(pattern).default([]),
+        /** The note an export leaves where it could not get every reply. Posts missing from such an export are not taken for removed. */
+        gap_pattern: pattern.optional(),
+    }).optional(),
     filename: filenameSchema.prefault({ single: '[{id}] {title}', batch_item: '{index} - [{id}] {title}', batch: '[{date}] [{site}] [{type}] [{id}] {tagname}' }),
 }).superRefine((p, ctx) => {
     const fail = (key: (string | number)[], message: string) => ctx.addIssue({ code: 'custom', path: key, message });

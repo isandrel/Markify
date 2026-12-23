@@ -58,6 +58,8 @@ export { createProfileAdapter, getProfileAdapters, findProfileAdapter, contentEn
 export { classifyRoute, classifyRegistryRoute } from './adapters/routes';
 export type { SiteAdapter } from './adapters/base';
 export { ConversionError, stopsBatch } from './errors';
+export { updateSnapshot, snapshotSource } from './snapshot';
+export type { SnapshotChanges, SnapshotRules, SnapshotTexts } from './snapshot';
 
 // Templates
 export {

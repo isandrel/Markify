@@ -11,7 +11,7 @@ import { ConversionError, assertNotAborted } from '../errors';
 import { renderTemplate } from '../markdown';
 import { record, isRecord, textField, dateField, requestOptions, request, requireOk, pageDelay, type JsonRecord } from './protocol';
 
-const DEFAULT_COMMENT = '**u/{author}** · {score} points · *{date}*\n\n{content}\n';
+const DEFAULT_COMMENT = '<!-- post:{id} -->\n**u/{author}** · {score} points · *{date}*\n\n{content}\n';
 const DEFAULT_HEADER = '\n\n{delimiter}\n\n## Comments ({count})\n';
 /** morechildren takes at most 100 ids a request. */
 const MORE_BATCH = 100;
@@ -234,6 +234,7 @@ export async function fetchRedditContent(threadId: string, fetcher: HttpFetcher,
         }
         const data = node.data;
         const entry = renderTemplate(commentTemplate, {
+            id: typeof data.id === 'string' ? data.id : '',
             author: typeof data.author === 'string' ? data.author : '[deleted]',
             score: typeof data.score === 'number' ? data.score : '',
             date: typeof data.created_utc === 'number' ? dateField(data.created_utc, 'comment.created_utc') : '',

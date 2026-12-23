@@ -506,6 +506,11 @@ const agentHost: AgentHost = {
         return (await getDownloadHistory()).filter(record => record.site === siteId)
             .map(({ id, title, downloadedAt, type }) => ({ id, title, downloadedAt, type }));
     },
+    async changed(id) {
+        const profile = currentProfile()!;
+        const status = await recordCheck(id, profile.site.id, await fetchThreadState(id, createProfileFetcher(profile), profile));
+        return status?.changed ?? true;
+    },
     async downloadZip(items) {
         const profile = currentProfile()!;
         const context = { site: profile.site.id, date: formatDate() };
