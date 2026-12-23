@@ -37,3 +37,5 @@ bun run test:e2e   # build, then the offline browser, CLI and MCP tests
 ```
 
 Run both for any change to `packages/` or `config/`, and add or update the end-to-end test of what changed. The offline suite does not prove that a real site still works; say so unless the live checks ran.
+
+For a change people can see, add test evidence to the pull request ([how](DEVELOPMENT.md#test-evidence-on-pull-requests)).

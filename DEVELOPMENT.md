@@ -79,6 +79,20 @@ For live checks, use a logged-in browser and verify:
 
 The live API may expose nested replies differently from the advertised reply count. The JSON engine stops only at a verified terminal page and fails on repeated pages or page-limit exhaustion; do not claim complete comment coverage without checking the captured page count.
 
+### Test evidence on pull requests
+
+Put before and after screenshots and the output of hands-on checks in the pull request's **Artifacts** tab ([documentation](https://docs.github.com/en/pull-requests/reference/pull-request-artifacts), public preview).
+
+- The repository is public: capture only the offline fixture sites in Playwright's own browser profile, never anyone's own browser or signed-in pages, and look at every image before publishing it.
+- Publish Markdown with `gh pr-artifact publish <number> --name <topic> --body-file <report.md> --attach <image>` (`gh extension install github/gh-pr-artifact`). Where the extension cannot be used, as in cloud sessions, use the REST API:
+
+```bash
+jq -n --rawfile body report.md --arg sha <head-sha> '{body: $body, commit_oid: $sha}' |
+  gh api -X PUT 'repos/{owner}/{repo}/pulls/<number>/artifacts/<topic>' --input -
+```
+
+- An artifact belongs to one commit, so publish again after the last push; the same name replaces it. Only signed-in people who turned the preview on see the tab, so state the result in the description too.
+
 ## Dependency updates
 
 Dependabot opens grouped updates every Monday (`.github/dependabot.yml`). When the `Tests` workflow passes, its `dependabot-merge` job merges minor and patch updates; major updates wait for a person. To make another check gate those merges, add its job to that job's `needs`. Keep `bun.lock` at `"lockfileVersion": 1`, the newest format Dependabot reads.
