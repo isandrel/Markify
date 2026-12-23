@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   validate-and-e2e:
@@ -40,3 +44,35 @@ jobs:
           path: |
             packages/e2e/playwright-report
             packages/e2e/test-results
+
+  # Merges Dependabot's minor and patch updates. It runs only after every job in `needs` has passed,
+  # so a new check that should gate these merges is added to that list.
+  dependabot-merge:
+    needs: [validate-and-e2e]
+    # The actor check leaves a branch that someone else has pushed to for a person to merge.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.actor == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Fetch Dependabot metadata
+        id: metadata
+        uses: dependabot/fetch-metadata@v3
+
+      - name: Merge minor and patch updates
+        if: contains(fromJSON('["version-update:semver-minor", "version-update:semver-patch"]'), steps.metadata.outputs.update-type)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          TESTED_COMMIT: ${{ github.event.pull_request.head.sha }}
+          BASE: ${{ github.event.pull_request.base.ref }}
+        run: |
+          gh pr merge "$PR" --squash --match-head-commit "$TESTED_COMMIT"
+          # A merge made with this token starts no push workflows, so test the result here.
+          gh workflow run e2e.yml --ref "$BASE"
