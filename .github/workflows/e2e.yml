@@ -6,6 +6,11 @@ on:
   pull_request:
   workflow_dispatch:
 
+# A new push to a pull request cancels its older run; runs on main are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -45,10 +50,24 @@ jobs:
             packages/e2e/playwright-report
             packages/e2e/test-results
 
+  # Blocks a pull request that adds a dependency with a known serious vulnerability or a license
+  # outside the list in .github/dependency-review.yml.
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Review dependency changes
+        uses: actions/dependency-review-action@v5
+        with:
+          config-file: ./.github/dependency-review.yml
+
   # Merges Dependabot's minor and patch updates. It runs only after every job in `needs` has passed,
   # so a new check that should gate these merges is added to that list.
   dependabot-merge:
-    needs: [validate-and-e2e]
+    needs: [validate-and-e2e, dependency-review]
     # The actor check leaves a branch that someone else has pushed to for a person to merge.
     if: >-
       github.event_name == 'pull_request' &&

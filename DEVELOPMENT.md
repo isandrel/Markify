@@ -68,6 +68,8 @@ The live API may expose nested replies differently from the advertised reply cou
 
 Dependabot opens grouped updates every Monday (`.github/dependabot.yml`). When the `Tests` workflow passes, its `dependabot-merge` job merges minor and patch updates; major updates wait for a person. To make another check gate those merges, add its job to that job's `needs`. Keep `bun.lock` at `"lockfileVersion": 1`, the newest format Dependabot reads.
 
+The `dependency-review` job blocks a pull request that adds a dependency with a high-severity vulnerability or a license outside `.github/dependency-review.yml`. CodeQL (`.github/codeql.yml`) scans the source and the workflows on every pull request and weekly; its findings are under the repository's Security tab.
+
 ## Release
 
 The tag workflow runs the full validation/build chain, checks every package version against `config/package.toml`, stages the versioned and stable artifacts, and publishes the versioned userscript. Publishing, tagging, and pushing are separate release actions; local development only builds and stages files.
