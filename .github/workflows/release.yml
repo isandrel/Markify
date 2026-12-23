@@ -16,6 +16,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write # Required to create releases
+      id-token: write # With attestations, signs where the userscript was built
+      attestations: write
 
     steps:
       - name: Checkout code
@@ -47,6 +49,13 @@ jobs:
           bun run stage:release -- ${{ steps.version.outputs.VERSION }}
           cp packages/userscript/dist/markify-v${{ steps.version.outputs.VERSION }}.user.js "${RUNNER_TEMP}/markify-v${{ steps.version.outputs.VERSION }}.user.js"
           cp dist/markify.user.js "${RUNNER_TEMP}/markify.user.js"
+
+      # Signed proof that this workflow built the file from this commit, checked with
+      # `gh attestation verify` (DEVELOPMENT.md). It covers the file the release step uploads.
+      - name: Attest the userscript
+        uses: actions/attest@v4
+        with:
+          subject-path: ${{ runner.temp }}/markify-v${{ steps.version.outputs.VERSION }}.user.js
 
       - name: Commit static file to main for Greasy Fork webhook
         run: |
