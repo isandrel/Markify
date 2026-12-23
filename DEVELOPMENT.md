@@ -83,6 +83,8 @@ Dependabot opens grouped updates every Monday (`.github/dependabot.yml`). When t
 
 The `dependency-review` job blocks a pull request that adds a dependency with a high-severity vulnerability or a license outside `.github/dependency-review.yml`. CodeQL (`.github/codeql.yml`) scans the source and the workflows on every pull request and weekly; its findings are under the repository's Security tab.
 
+`.github/workflows/actions.lock` pins every GitHub Action to one commit, and GitHub runs only those commits. After changing any `uses:` line or adding a workflow, run `gh actions-lock` (`gh extension install github/gh-actions-lock`) and commit both files; do not edit the lockfile by hand. Write exact versions (`@v7.0.1`), and refer to the repository's own actions as `$/.github/actions/<name>`. A workflow that is out of step with the lockfile does not start at all, so `Tests` checks it. Dependabot updates the lockfile together with each action.
+
 ## Release
 
 The tag workflow runs the full validation/build chain, checks every package version against `config/package.toml`, stages the versioned and stable artifacts, and publishes the versioned userscript. Publishing, tagging, and pushing are separate release actions; local development only builds and stages files.

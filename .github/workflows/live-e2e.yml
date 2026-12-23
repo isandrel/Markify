@@ -46,10 +46,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
 
       - name: Set up workspace
-        uses: ./.github/actions/setup-workspace
+        uses: $/.github/actions/setup-workspace
         with:
           chromium: "true"
 
@@ -70,7 +70,7 @@ jobs:
 
       - name: Upload report and page samples
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: live-e2e-report
           retention-days: 14
@@ -80,7 +80,7 @@ jobs:
 
       - name: Sync tracking issue
         if: always() && github.event_name != 'pull_request'
-        uses: actions/github-script@v9
+        uses: actions/github-script@v9.0.0
         with:
           script: |
             const sync = require('./.github/scripts/live-e2e-issue.js');

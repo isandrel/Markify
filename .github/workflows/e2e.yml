@@ -19,12 +19,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
 
       - name: Set up workspace
-        uses: ./.github/actions/setup-workspace
+        uses: $/.github/actions/setup-workspace
         with:
           chromium: "true"
+
+      # A workflow whose actions are not in .github/workflows/actions.lock does not start at all,
+      # and for a release or a scheduled workflow nobody would notice until it is needed.
+      - name: Check the workflow lockfile
+        uses: github/gh-actions-lock@verify/v0.5.1
+        with:
+          args: --verify-local
 
       - name: Unit tests, typecheck and build
         run: bun run validate
@@ -36,7 +43,7 @@ jobs:
 
       - name: Upload Playwright report
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: playwright-report
           path: |
@@ -50,10 +57,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
 
       - name: Review dependency changes
-        uses: actions/dependency-review-action@v5
+        uses: actions/dependency-review-action@v5.0.1
         with:
           config-file: ./.github/dependency-review.yml
 
@@ -74,7 +81,7 @@ jobs:
     steps:
       - name: Fetch Dependabot metadata
         id: metadata
-        uses: dependabot/fetch-metadata@v3
+        uses: dependabot/fetch-metadata@v3.1.0
 
       - name: Merge minor and patch updates
         if: contains(fromJSON('["version-update:semver-minor", "version-update:semver-patch"]'), steps.metadata.outputs.update-type)
