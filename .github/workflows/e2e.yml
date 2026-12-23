@@ -22,9 +22,16 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Set up workspace
-        uses: ./.github/actions/setup-workspace
+        uses: $/.github/actions/setup-workspace
         with:
           chromium: "true"
+
+      # A workflow whose actions are not in .github/workflows/actions.lock does not start at all,
+      # and for a release or a scheduled workflow nobody would notice until it is needed.
+      - name: Check the workflow lockfile
+        uses: github/gh-actions-lock@verify/v0.5.1
+        with:
+          args: --verify-local
 
       - name: Unit tests, typecheck and build
         run: bun run validate

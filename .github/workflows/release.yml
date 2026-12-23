@@ -24,7 +24,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Set up workspace
-        uses: ./.github/actions/setup-workspace
+        uses: $/.github/actions/setup-workspace
 
       - name: Resolve version
         id: version
