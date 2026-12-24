@@ -5,7 +5,7 @@ import { normalizeProfile, resolveProfiles } from '../src/config';
 import { fetchForumApiContent } from '../src/adapters/1point3acres';
 import type { HttpFetcher } from '../src/types';
 
-const profiles = loadConfigFromDisk().adapters;
+const profiles = structuredClone(loadConfigFromDisk().adapters);
 const acres = profiles['1point3acres'];
 // No waiting between the requests of a test.
 acres.api.page_delay = { min_ms: 0, max_ms: 0, jitter: 0 };
