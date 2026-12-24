@@ -8,6 +8,7 @@
  */
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
+import type { Page } from '@playwright/test';
 import { parse as parseYaml } from 'yaml';
 import { test, expect, skipBlocked, type MarkifyBrowser } from '../../support/harness';
 import { runCli, tempDir } from '../../support/processes';
@@ -47,6 +48,17 @@ for (const site of sites) {
             return discovered;
         }
 
+        /**
+         * Opens a page in the browser. The forum can give a headless browser another page than the
+         * plain client got, with HTTP 200 and nothing of the thread: that is its answer, not our bug.
+         */
+        async function open(markify: MarkifyBrowser, page: Page, path: string, content: string): Promise<void> {
+            await markify.open(`${site.base}/${path}`);
+            if (await page.locator(content).count()) return;
+            const shown = await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').trim().slice(0, 160));
+            skipBlocked(`${site.name} gave this browser a page without the thread${shown ? `: "${shown}"` : ' or any text'} (title "${await page.title()}")`);
+        }
+
         test('CLI converts a real thread end to end', async ({ markify }) => {
             const [thread] = await discover(markify);
             const out = join(tempDir(), `${thread.id}.md`);
@@ -64,7 +76,7 @@ for (const site of sites) {
 
         test('thread page: Download in the browser', async ({ markify, page }) => {
             const [thread] = await discover(markify);
-            await markify.open(`${site.base}/thread-${thread.id}-1-1.html`);
+            await open(markify, page, `thread-${thread.id}-1-1.html`, '#postlist');
             await expect(page.locator('#markify-container')).toBeVisible({ timeout: 30_000 });
             const { text } = await markify.download(() => page.locator('#markify-download-btn').dispatchEvent('click'));
             await attach(`export-${thread.id}.md`, text);
@@ -73,7 +85,7 @@ for (const site of sites) {
 
         test('guide list: threads get checkboxes', async ({ markify, page }) => {
             const threads = await discover(markify);
-            await markify.open(`${site.base}/forum.php?mod=guide&view=new`);
+            await open(markify, page, 'forum.php?mod=guide&view=new', '[id^="normalthread_"]');
             await expect.poll(() => page.locator('.markify-batch-checkbox').count(), { timeout: 30_000 }).toBeGreaterThanOrEqual(1);
             const ids = await page.locator('.markify-batch-checkbox').evaluateAll(list => list.map(box => (box as HTMLInputElement).dataset.itemId));
             expect(ids).toContain(threads[0].id);
