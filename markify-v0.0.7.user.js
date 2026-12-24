@@ -6751,6 +6751,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				nested_endpoint: endpoint$1.optional(),
 				options_endpoint: endpoint$1.optional(),
 				bbcode_tags: array(text).optional(),
+				hidden_pattern: pattern.optional(),
 				max_pages: number().int().min(1).max(1e3).default(100),
 				page_size: number().int().min(1).max(1e3).default(20),
 				page_delay: strictObject({
@@ -6782,7 +6783,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					]).optional(),
 					data_field: path.optional(),
 					posts_field: path.optional(),
-					nested_posts_field: path.optional()
+					nested_posts_field: path.optional(),
+					message_field: path.optional()
 				}).optional(),
 				fields: record$1(string(), union([path, record$1(string(), path)])).optional()
 			}),
@@ -8349,6 +8351,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		if (!Number.isFinite(date.getTime())) throw new ConversionError("INVALID_RESPONSE", `Invalid timestamp at ${path}`);
 		return date.toISOString();
 	}
+	function siteMessage(body, responseConfig) {
+		const message = typeof responseConfig.message_field === "string" ? readPath(body, responseConfig.message_field) : void 0;
+		return typeof message === "string" && message.trim() ? message.trim() : void 0;
+	}
 	function parseJson$1(text, responseConfig, stage) {
 		let parsed;
 		try {
@@ -8357,7 +8363,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			throw new ConversionError("INVALID_RESPONSE", `Malformed JSON during ${stage}`, { stage });
 		}
 		const result = record(parsed, stage);
-		if (typeof responseConfig.success_field === "string" && readPath(result, responseConfig.success_field) !== responseConfig.success_value) throw new ConversionError("API_REJECTED", `API success check failed during ${stage}`, { stage });
+		if (typeof responseConfig.success_field === "string" && readPath(result, responseConfig.success_field) !== responseConfig.success_value) {
+			const message = siteMessage(result, responseConfig);
+			throw new ConversionError("API_REJECTED", message ? `The site answered during ${stage}: ${message}` : `API success check failed during ${stage}`, { stage });
+		}
 		return result;
 	}
 	function requestOptions(config, context) {
@@ -8428,8 +8437,19 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			options.signal?.removeEventListener("abort", cancel);
 		}
 	}
-	function requireOk(response, stage) {
-		if (!response.ok) throw new ConversionError(response.status === 401 || response.status === 403 ? "ACCESS_DENIED" : "HTTP_ERROR", `HTTP ${response.status} during ${stage}`, {
+	var REFUSALS = {
+		401: "the site wants a login for this",
+		403: "the site refuses access, a login or more rights may be needed",
+		404: "not found, or only shown after a login"
+	};
+	function requireOk(response, stage, responseConfig = {}) {
+		if (response.ok) return;
+		let message;
+		try {
+			message = siteMessage(JSON.parse(response.text), responseConfig);
+		} catch {}
+		const reason = message ?? REFUSALS[response.status];
+		throw new ConversionError(response.status === 401 || response.status === 403 ? "ACCESS_DENIED" : "HTTP_ERROR", `HTTP ${response.status} during ${stage}${reason ? `: ${reason}` : ""}`, {
 			stage,
 			status: response.status
 		});
@@ -8673,6 +8693,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			} catch (error) {
 				if (error instanceof ConversionError && error.code === "ABORTED") throw error;
 				stub.reason = error instanceof Error ? error.message : String(error);
+				if (stopsBatch(error)) {
+					for (const entry of stubs(tree)) entry.stub.reason = stub.reason;
+					break;
+				}
 			}
 		}
 		assertNotAborted(context.signal);
@@ -8858,7 +8882,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		const maxPages = typeof api.max_pages === "number" ? api.max_pages : 100;
 		context.onProgress?.("Fetching thread page 1");
 		const first = await loadPage(threadId, 1, fetcher, config, context);
-		if (!first.posts.length) throw new ConversionError("INCOMPLETE_CONTENT", "No posts found on the thread page", {
+		if (!first.posts.length) throw new ConversionError("INCOMPLETE_CONTENT", "No posts found on the thread page, the site may show a check or login page instead", {
 			stage: "thread",
 			page: 1
 		});
@@ -8992,7 +9016,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			if (typeof topic.last_posted_at === "string") metadata.updated = topic.last_posted_at;
 			return metadata;
 		} catch (error) {
-			if (error?.name === "AbortError" || error?.code === "ABORTED") throw error;
+			if (error?.name === "AbortError" || error?.code === "ABORTED" || stopsBatch(error)) throw error;
 			return {};
 		}
 	}
@@ -9345,7 +9369,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		if (isBlank(readPath(thread, fields.has_options))) return "";
 		try {
 			const response = await request(fetcher, interpolate(api.options_endpoint, { thread_id: threadId }), options, { stage: "options" });
-			requireOk(response, "options");
+			requireOk(response, "options", record(api.response, "api.response"));
 			const list = readPath(parseJson$1(response.text, record(api.response, "api.response"), "options"), fields.options);
 			if (!Array.isArray(list)) throw new ConversionError("INVALID_RESPONSE", `Expected array at ${fields.options}`, { stage: "options" });
 			const names = Array.isArray(config.options) ? config.options.filter(isRecord) : [];
@@ -9389,7 +9413,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		const fields = record(api.fields, "api.fields");
 		const responseConfig = record(api.response, "api.response");
 		const response = await request(fetcher, interpolate(textField(api.thread_endpoint, "api.thread_endpoint"), { thread_id: threadId }), requestOptions(config, context), { stage: "thread" });
-		requireOk(response, "thread");
+		requireOk(response, "thread", responseConfig);
 		const dataPath = textField(responseConfig.data_field, "api.response.data_field");
 		const thread = record(readPath(parseJson$1(response.text, responseConfig, "thread"), dataPath), dataPath);
 		return {
@@ -9406,7 +9430,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		const options = requestOptions(config, context);
 		const progress = onProgress ?? context.onProgress;
 		const response = await request(fetcher, interpolate(textField(api.thread_endpoint, "api.thread_endpoint"), { thread_id: threadId }), options, { stage: "thread" });
-		requireOk(response, "thread");
+		requireOk(response, "thread", responseConfig);
 		const parsed = parseJson$1(response.text, responseConfig, "thread");
 		const dataPath = textField(responseConfig.data_field, "api.response.data_field");
 		const thread = record(readPath(parsed, dataPath), dataPath);
@@ -9430,9 +9454,12 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		const ratingTemplate = blockTemplate(config, "rating");
 		const missing = [];
 		let lostAttachments = 0;
+		const hiddenLine = typeof api.hidden_pattern === "string" ? new RegExp(api.hidden_pattern, "gm") : void 0;
+		let hidden = 0;
 		const body = (item, text, mapping) => {
 			const files = attachmentsOf(item, mapping, fields);
 			lostAttachments += unresolvedAttachments(text, files);
+			if (hiddenLine) hidden += [...text.matchAll(hiddenLine)].length;
 			const ratings = ratingsOf(item, fields, ratingTemplate);
 			return bodyToMarkdown(text, format, files, bbcodeTags) + (ratings ? `\n\n${ratings}` : "");
 		};
@@ -9465,7 +9492,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					stage: "comments",
 					page
 				});
-				requireOk(postsResponse, "comments");
+				requireOk(postsResponse, "comments", responseConfig);
 				const posts = readPath(parseJson$1(postsResponse.text, responseConfig, "comments"), postsPath);
 				if (!Array.isArray(posts)) throw new ConversionError("INVALID_RESPONSE", `Expected array at ${postsPath}`, {
 					stage: "comments",
@@ -9597,6 +9624,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			count: missingTotal,
 			reason: missingReason ?? "not returned by the API"
 		});
+		if (hidden) missing.push({
+			part: "hidden content",
+			count: hidden,
+			reason: "the site shows a notice instead, a login or more points may open it"
+		});
 		if (lostAttachments) missing.push({
 			part: "attachments",
 			count: lostAttachments,
@@ -9666,17 +9698,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					stage: "replies",
 					status: response.status
 				});
-				let message;
-				try {
-					message = readPath(JSON.parse(response.text), "msg");
-				} catch {}
-				let pageData;
-				try {
-					pageData = parseJson$1(response.text, context.responseConfig, "replies");
-				} catch (error) {
-					throw new ConversionError("API_REJECTED", typeof message === "string" && message ? message : error.message);
-				}
-				const items = readPath(pageData, postsPath);
+				const items = readPath(parseJson$1(response.text, context.responseConfig, "replies"), postsPath);
 				if (!Array.isArray(items)) throw new ConversionError("INVALID_RESPONSE", `Expected array at ${postsPath}`);
 				let added = 0;
 				for (const item of items.filter(isRecord)) {
@@ -10229,6 +10251,19 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				rule: rule.name
 			}] : [];
 		});
+	}
+	function describeGaps(reports) {
+		const totals = new Map();
+		for (const { part, reason, count } of reports.flatMap((report) => report?.missing ?? [])) {
+			const key = JSON.stringify([part, reason]);
+			const total = totals.get(key) ?? {
+				part,
+				reason
+			};
+			if (count !== void 0) total.count = (total.count ?? 0) + count;
+			totals.set(key, total);
+		}
+		return [...totals.values()].map(({ part, reason, count }) => `${part}${count === void 0 ? "" : ` ×${count}`} (${reason})`).join(", ");
 	}
 	var src_exports = __exportAll({ applyFilenameTemplate: () => applyFilenameTemplate });
 	init_config();
@@ -11078,10 +11113,11 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 			"settings_reset": "Settings reset to defaults",
 			"settings_saved": "Settings saved successfully!",
 			"stats_reset": "Stats reset successfully",
+			"export_gaps": "Not included: {gaps}",
 			"api_fetching": "Fetching forum content via API...",
 			"downloading": "Downloading {current}/{total}...",
 			"processing": "Processing {item}...",
-			"conversion_failed": "Failed to convert page. Check console for details.",
+			"conversion_failed": "Failed to convert page: {reason}",
 			"download_failed": "Failed to create ZIP: {error}",
 			"no_files": "No files were successfully downloaded",
 			"watch_on": "Watch is on for {site}. Keep a tab of it open; it looks every {minutes} minutes.",
@@ -11477,6 +11513,7 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 						"ul",
 						"url"
 					],
+					"hidden_pattern": "^.*本帖(?:隐藏)?内容需要积分高于 \\d+ 才可浏览.*$",
 					"max_pages": 100,
 					"page_size": 20,
 					"page_delay": {
@@ -11495,7 +11532,8 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 						"success_field": "errno",
 						"success_value": 0,
 						"data_field": "thread",
-						"posts_field": "posts"
+						"posts_field": "posts",
+						"message_field": "msg"
 					},
 					"fields": {
 						"title": "subject",
@@ -11756,7 +11794,8 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 					"volatile": [
 						"^\\*\\*.+\\*\\*.* - \\*\\d{4}-\\d{2}-\\d{2}T[^*]+\\*.*$",
 						"^\\*\\*Views:\\*\\* .*$",
-						"^## Comments \\(\\d+\\)$"
+						"^## Comments \\(\\d+\\)$",
+						"^本帖(?:隐藏)?内容需要积分高于 \\d+ 才可浏览。?$"
 					],
 					"gap_pattern": "^\\*\\d+ more replies are not included \\(.*\\)\\.\\*$"
 				},
@@ -13334,6 +13373,7 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 				document: doc,
 				history: getDownloadHistory,
 				saveHistory: (items, site, active) => markManyAsDownloaded(items, site, "batch", active),
+				note: () => "",
 				zip: (files) => E(files).blob(),
 				download: (blob, filename) => initiateDownload(blob, filename, doc),
 				delay: async () => void 0,
@@ -13613,7 +13653,7 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 				}
 				if (!active()) return;
 				for (const item of successful) this.selected.delete(item.id);
-				this.services.notify(`Download started for ${successful.length}/${items.length} items.${failures.length ? ` ${failures.length} failed and remain selected. ${failures.join("; ")}` : ""}`);
+				this.services.notify(`Download started for ${successful.length}/${items.length} items.${failures.length ? ` ${failures.length} failed and remain selected. ${failures.join("; ")}` : ""}${this.services.note(successful)}`);
 			} catch (error) {
 				this.report(error);
 			} finally {
@@ -14219,6 +14259,10 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 			updated: typeof metadata?.updated === "string" ? metadata.updated : void 0
 		};
 	}
+	function gapsNote(reports) {
+		const gaps = describeGaps(reports);
+		return gaps && ` ${formatMessage(notifications.messages.export_gaps, { gaps })}`;
+	}
 	function pause(delay, signal) {
 		const min = delay.min_ms ?? 1e3;
 		const base = min + Math.random() * Math.max(0, (delay.max_ms ?? min) - min);
@@ -14265,6 +14309,7 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 		}
 		if (route.kind !== "listing" || generation !== routeGeneration) return;
 		const snapshots = new Map();
+		const reports = new Map();
 		const manager = new BatchDownloadManager(new ProfileBatchCapability(profile, async (id, onProgress, signal, item) => {
 			if (!item) throw new Error("Batch item URL is missing");
 			const result = await convert({
@@ -14286,6 +14331,7 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 				strategy: "api-only"
 			});
 			snapshots.set(id, snapshotOf(result.metadata));
+			reports.set(id, result.metadata.report);
 			return result.markdown;
 		}, {
 			document,
@@ -14295,6 +14341,7 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 				...item,
 				...snapshots.get(item.id)
 			})), site, "batch", active),
+			note: (items) => gapsNote(items.map((item) => reports.get(item.id))),
 			delay: (signal) => configuredBatchDelay(signal, profile),
 			notify: (text) => GM.notification({
 				text,
@@ -14409,14 +14456,14 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 			if (mode === "clipboard") {
 				await GM.setClipboard(result.markdown, "text");
 				GM.notification({
-					text: notifications?.messages?.clipboard_success || "Copied to clipboard!",
+					text: (notifications?.messages?.clipboard_success || "Copied to clipboard!") + gapsNote([metadata.report]),
 					title: pkg?.package?.strings?.app_title || "Markify",
 					timeout: notifications?.timeouts?.short || 2e3
 				});
 			} else {
 				downloadMarkdown(result.markdown, filename);
 				GM.notification({
-					text: formatMessage(notifications?.messages?.download_success || "Downloaded {filename}", { filename }),
+					text: formatMessage(notifications?.messages?.download_success || "Downloaded {filename}", { filename }) + gapsNote([metadata.report]),
 					title: pkg?.package?.strings?.app_title || "Markify",
 					timeout: notifications?.timeouts?.medium || 3e3
 				});
@@ -14431,7 +14478,7 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 			if (controller.signal.aborted) return;
 			console.error("Failed to convert page:", error);
 			GM.notification({
-				text: notifications?.messages?.conversion_failed || "Failed to convert page",
+				text: formatMessage(notifications.messages.conversion_failed, { reason: error instanceof Error ? error.message : String(error) }),
 				title: pkg?.package?.strings?.app_title || "Markify",
 				timeout: notifications?.timeouts?.long || 5e3
 			});
