@@ -24,6 +24,7 @@ export default defineConfig<{ network: NetworkMode }>({
         ? [['list'], ['html', { open: 'never' }], ['json', { outputFile: 'test-results/results.json' }]]
         : 'list',
     use: {
+        timezoneId: TIME_ZONE,
         browserName: 'chromium',
         acceptDownloads: true,
         trace: 'retain-on-failure',
@@ -51,7 +52,6 @@ export default defineConfig<{ network: NetworkMode }>({
                 network: 'live' as const,
                 userAgent: devices['Desktop Chrome'].userAgent,
                 locale: 'zh-CN',
-                timezoneId: TIME_ZONE,
                 navigationTimeout: 60_000,
                 trace: 'retain-on-failure' as const,
             },
