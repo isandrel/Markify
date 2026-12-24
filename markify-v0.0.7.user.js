@@ -7085,7 +7085,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				kind: route.kind,
 				id,
 				url,
-				key: `${profile.site.id}:${route.name}:${url.pathname.replace(/\/$/, "")}?${query}`
+				key: route.kind === "thread" ? `${profile.site.id}:thread:${id}` : `${profile.site.id}:${route.name}:${url.pathname.replace(/\/$/, "")}?${query}`
 			});
 		}
 		if (matches.length > 1) throw new Error(`AMBIGUOUS_ROUTE: ${profile.site.id}: ${matches.map((m) => m.name).join(", ")}`);
@@ -8390,6 +8390,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	} };
 	async function request(fetcher, url, options, details) {
 		assertNotAborted(options.signal);
+		await fetcher.pause?.(options.signal);
 		const controller = new AbortController();
 		let timeout;
 		let rejectAbort = () => {};
@@ -8432,6 +8433,16 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			stage,
 			status: response.status
 		});
+	}
+	function pacedFetcher(fetcher, api) {
+		let first = true;
+		return {
+			get: (url, options) => fetcher.get(url, options),
+			async pause(signal) {
+				if (!first) await pageDelay(api, signal);
+				first = false;
+			}
+		};
 	}
 	async function pageDelay(api, signal) {
 		assertNotAborted(signal);
@@ -9386,8 +9397,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			updated: dateField(field(thread, "updated_at", fields), "thread.updated_at")
 		};
 	}
-	async function fetchForumApiContent(threadId, fetcher, config, onProgress, context = {}) {
+	async function fetchForumApiContent(threadId, transport, config, onProgress, context = {}) {
 		const api = record(config.api, "api");
+		const fetcher = pacedFetcher(transport, api);
 		const fields = record(api.fields, "api.fields");
 		const postFields = record(fields.post, "api.fields.post");
 		const responseConfig = record(api.response, "api.response");
@@ -9487,7 +9499,6 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					complete = true;
 					break;
 				}
-				if (page < maxPages) await pageDelay(api, context.signal);
 			}
 			if (!complete) throw new ConversionError("PAGE_LIMIT", "Comments page limit reached before a terminal page", {
 				stage: "comments",
@@ -9677,7 +9688,6 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					}
 				}
 				if (items.length < pageSize || added === 0) break;
-				await pageDelay(api, context.signal);
 			}
 		} catch (error) {
 			assertNotAborted(context.signal);
@@ -9790,7 +9800,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		return filename.replace(/[<>:"/\\|?*\x00-\x1F]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").substring(0, 200);
 	}
 	function formatDate(date = new Date()) {
-		return date.toISOString().split("T")[0];
+		const part = (value) => String(value).padStart(2, "0");
+		return `${date.getFullYear()}-${part(date.getMonth() + 1)}-${part(date.getDate())}`;
 	}
 	var yamlItem = (value) => typeof value === "string" && !/^[\p{L}\p{N}_][\p{L}\p{N}_ ./+-]*$/u.test(value) ? JSON.stringify(value) : String(value);
 	function generateFrontmatter(metadata) {
@@ -10225,17 +10236,27 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	var zh = typeof navigator !== "undefined" && /^zh\b/i.test(navigator.language);
 	var t$1 = (english, chinese) => zh ? chinese : english;
 	var escape = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-	function mountDialog(id) {
+	function mountDialog(id, onEscape) {
 		document.getElementById(id)?.remove();
 		const element = document.createElement("div");
 		element.id = id;
 		element.setAttribute("data-markify-owned", id);
 		const root = element.attachShadow({ mode: "open" });
 		document.body.appendChild(element);
+		const close = () => {
+			document.removeEventListener("keydown", escapeKey, true);
+			element.remove();
+		};
+		function escapeKey(event) {
+			if (event.key !== "Escape") return;
+			event.stopPropagation();
+			(onEscape ?? close)();
+		}
+		document.addEventListener("keydown", escapeKey, true);
 		return {
 			element,
 			root,
-			close: () => element.remove()
+			close
 		};
 	}
 	var DIALOG_STYLE = `
@@ -10272,9 +10293,7 @@ details summary { cursor: pointer; color: #d4d4d8; }
 `;
 	var download_history_exports = __exportAll({
 		clearHistory: () => clearHistory,
-		getDownloadStats: () => getDownloadStats,
-		isDownloaded: () => isDownloaded,
-		markAsDownloaded: () => markAsDownloaded
+		getDownloadStats: () => getDownloadStats
 	});
 	function updateStatus(record, latest = record.check) {
 		if (!latest) return {
@@ -10784,6 +10803,7 @@ details summary { cursor: pointer; color: #d4d4d8; }
 					return;
 				default: return;
 			}
+			collect();
 			await render();
 		}
 		root.addEventListener("click", (event) => {
@@ -10806,9 +10826,6 @@ details summary { cursor: pointer; color: #d4d4d8; }
 			render().catch(fail);
 		});
 		root.addEventListener("input", () => updatePreviews());
-		root.addEventListener("keydown", (event) => {
-			if (event.key === "Escape") close();
-		});
 		await render();
 	}
 	var L = {
@@ -10866,7 +10883,7 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 .backup { margin-top: 16px; border-top: 1px solid #27272a; padding-top: 4px; }
 `;
 	async function showHistory(host) {
-		const { root, close: unmount } = mountDialog("markify-history");
+		const { root, close: unmount } = mountDialog("markify-history", () => close());
 		let site = host.profiles.some((profile) => profile.site.id === host.currentSiteId) ? host.currentSiteId : "";
 		let filter = "all";
 		let records = [];
@@ -11030,9 +11047,6 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 			checking?.abort();
 			render().catch(fail);
 		});
-		root.addEventListener("keydown", (event) => {
-			if (event.key === "Escape") close();
-		});
 		await render();
 	}
 	init_config();
@@ -11089,6 +11103,11 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 			"dom_stabilize": 1e3,
 			"batch_item": {
 				"min_ms": 1e3,
+				"max_ms": 3e3,
+				"jitter": .25
+			},
+			"update_check": {
+				"min_ms": 1500,
 				"max_ms": 3e3,
 				"jitter": .25
 			},
@@ -11598,18 +11617,18 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 						"id": "3088",
 						"label": "工作职位类别",
 						"values": {
-							"1": "码农类",
+							"1": "码农类General",
 							"2": "电路/电子/半导体类",
 							"3": "统计类",
 							"4": "金工类",
 							"5": "其他",
 							"6": "工程类",
-							"7": "数据科学",
+							"7": "分析|数据科学类",
 							"8": "PM类",
 							"9": "设计",
 							"10": "移动开发",
 							"11": "前端开发",
-							"12": "机器学习",
+							"12": "MachineLearningEng",
 							"13": "数据工程",
 							"21": "管理岗位"
 						}
@@ -11638,12 +11657,66 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 						}
 					},
 					{
-						"id": "3109",
+						"id": "3048",
 						"label": "目前最高学历",
 						"values": {
 							"1": "本科",
 							"2": "硕士",
 							"3": "博士"
+						}
+					},
+					{
+						"id": "3044",
+						"label": "专业",
+						"values": {
+							"1": "CS",
+							"2": "MIS",
+							"25": "DataScience/Analytics"
+						}
+					},
+					{
+						"id": "3091",
+						"label": "面试结果",
+						"values": {
+							"1": "Pass",
+							"2": "Fail",
+							"3": "Other",
+							"4": "WaitList"
+						}
+					},
+					{
+						"id": "3092",
+						"label": "工作来源",
+						"values": {
+							"1": "内推",
+							"2": "校园招聘会",
+							"3": "网上海投",
+							"4": "猎头"
+						}
+					},
+					{
+						"id": "3298",
+						"label": "体验",
+						"values": {
+							"1": "Neutral",
+							"2": "Positive"
+						}
+					},
+					{
+						"id": "3299",
+						"label": "难度",
+						"values": {
+							"2": "Hard",
+							"3": "Average"
+						}
+					},
+					{
+						"id": "3120",
+						"label": "地区",
+						"values": {
+							"2": "大西雅图地区",
+							"3": "大纽约地区",
+							"5": "德州地区"
 						}
 					},
 					{
@@ -11661,7 +11734,7 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 						}
 					},
 					{
-						"id": "3048",
+						"id": "3239",
 						"label": "相关工作经验年数"
 					},
 					{
@@ -11669,7 +11742,7 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 						"label": "公司名称"
 					},
 					{
-						"id": "3239",
+						"id": "3109",
 						"label": "应届or在职跳槽",
 						"values": {
 							"1": "应届毕业生",
@@ -13331,18 +13404,15 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 					if (!current.has(id)) this.selected.delete(id);
 				}
 				for (const row of current.values()) {
-					const existing = this.rows.get(row.id);
-					if (existing) {
-						existing.row = row;
-						continue;
-					}
-					const record = records.find((entry) => entry.site === this.adapter.siteId && entry.id === row.id);
-					this.rows.set(row.id, this.attach(row, record));
+					const owned = this.rows.get(row.id) ?? this.attach(row);
+					owned.row = row;
+					this.rows.set(row.id, owned);
+					this.indicate(owned, records.find((entry) => entry.site === this.adapter.siteId && entry.id === row.id));
 				}
 				this.updateControls();
 			}
 		}
-		attach(row, record) {
+		attach(row) {
 			const doc = this.services.document;
 			const wrapper = doc.createElement("div");
 			wrapper.className = "markify-checkbox-wrapper";
@@ -13380,16 +13450,6 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 				this.updateControls();
 			});
 			wrapper.appendChild(checkbox);
-			if (record) {
-				const changed = !!(row.activity && record.downloadedAt && Date.parse(row.activity) > Date.parse(record.downloadedAt)) || !!record.downloadedAt && updateStatus(record).changed;
-				const indicator = doc.createElement("span");
-				indicator.className = "markify-history-indicator";
-				indicator.dataset.markifyStatus = changed ? "updated" : "downloaded";
-				indicator.textContent = changed ? "✓↻" : "✓";
-				indicator.title = changed ? "Downloaded; updated since" : "Already downloaded";
-				indicator.style.cssText = `color:${changed ? "#f59e0b" : "#22c55e"};margin-left:4px;`;
-				wrapper.appendChild(indicator);
-			}
 			const host = row.element.tagName === "TR" ? row.link.closest("td, th") ?? row.element : row.element;
 			const owned = {
 				host,
@@ -13404,6 +13464,23 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 			host.style.paddingLeft = `${padding + 36}px`;
 			host.appendChild(wrapper);
 			return owned;
+		}
+		indicate({ row, wrapper }, record) {
+			const existing = wrapper.querySelector(".markify-history-indicator");
+			if (!record) {
+				existing?.remove();
+				return;
+			}
+			const changed = !!(row.activity && record.downloadedAt && Date.parse(row.activity) > Date.parse(record.downloadedAt)) || !!record.downloadedAt && updateStatus(record).changed;
+			const status = changed ? "updated" : "downloaded";
+			if (existing?.dataset.markifyStatus === status) return;
+			const indicator = existing ?? this.services.document.createElement("span");
+			indicator.className = "markify-history-indicator";
+			indicator.dataset.markifyStatus = status;
+			indicator.textContent = changed ? "✓↻" : "✓";
+			indicator.title = changed ? "Downloaded; updated since" : "Already downloaded";
+			indicator.style.cssText = `color:${changed ? "#f59e0b" : "#22c55e"};margin-left:4px;`;
+			if (!existing) wrapper.appendChild(indicator);
 		}
 		detach(owned) {
 			owned.wrapper.remove();
@@ -13530,6 +13607,7 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 				if (!active()) return;
 				try {
 					await this.services.saveHistory(successful, this.adapter.siteId, active);
+					this.refresh();
 				} catch (error) {
 					if (active()) this.services.notify(`ZIP download started, but history could not be saved: ${error instanceof Error ? error.message : String(error)}`);
 				}
@@ -13542,6 +13620,45 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 				this.running = false;
 				if (active()) this.updateControls();
 			}
+		}
+	};
+	var HEADINGS = ["main h1", "h1"];
+	var ThreadMark = class {
+		options;
+		pollMs;
+		node;
+		timer;
+		constructor(options, pollMs) {
+			this.options = options;
+			this.pollMs = pollMs;
+		}
+		show(state) {
+			const node = this.node ??= this.options.document.createElement("span");
+			node.dataset.markifyOwned = "history";
+			node.dataset.markifyStatus = state.status;
+			node.textContent = state.text;
+			node.title = state.title;
+			node.style.cssText = `color:${state.color};font-size:${this.options.fontSize};margin-right:6px;font-weight:bold;`;
+			this.place();
+			this.timer ??= setInterval(() => this.place(), this.pollMs);
+		}
+		clear() {
+			clearInterval(this.timer);
+			this.timer = void 0;
+			this.node?.remove();
+			this.node = void 0;
+		}
+		place() {
+			if (!this.node) return;
+			const { document, selectors, fallback } = this.options;
+			for (const selector of [...selectors.length ? selectors : HEADINGS, fallback]) {
+				const found = document.querySelector(selector);
+				if (!found) continue;
+				const host = found.closest("h1") ?? found;
+				if (this.node.parentElement !== host) host.insertBefore(this.node, host.firstChild);
+				return;
+			}
+			this.node.remove();
 		}
 	};
 	var AGENT_API_STORAGE_KEY = "markify_agent_api_v1";
@@ -14095,20 +14212,18 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 	var activeSingleAbort = null;
 	var activeBatchManager = null;
 	var routeGeneration = 0;
+	var threadMark;
 	function snapshotOf(metadata) {
 		return {
 			replies: typeof metadata?.replies === "number" ? metadata.replies : void 0,
 			updated: typeof metadata?.updated === "string" ? metadata.updated : void 0
 		};
 	}
-	async function configuredBatchDelay(signal, profile = currentProfile()) {
-		const delay = notifications?.delays?.batch_item;
-		const min = profile?.runtime.batch_min_ms ?? (typeof delay === "object" ? delay.min_ms ?? 1e3 : 1e3);
-		const max = profile?.runtime.batch_max_ms ?? (typeof delay === "object" ? delay.max_ms ?? 3e3 : 3e3);
-		const jitter = typeof delay === "object" ? delay.jitter ?? .25 : .25;
-		const base = min + Math.random() * Math.max(0, max - min);
-		const milliseconds = Math.max(0, Math.round(base * (1 + (Math.random() * 2 - 1) * jitter)));
-		await new Promise((resolve, reject) => {
+	function pause(delay, signal) {
+		const min = delay.min_ms ?? 1e3;
+		const base = min + Math.random() * Math.max(0, (delay.max_ms ?? min) - min);
+		const milliseconds = Math.max(0, Math.round(base * (1 + (Math.random() * 2 - 1) * (delay.jitter ?? 0))));
+		return new Promise((resolve, reject) => {
 			const timer = setTimeout(finish, milliseconds);
 			function finish() {
 				signal.removeEventListener("abort", cancel);
@@ -14123,12 +14238,21 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 			else signal.addEventListener("abort", cancel, { once: true });
 		});
 	}
-	async function activateRoute(route, url) {
+	function configuredBatchDelay(signal, profile = currentProfile()) {
+		const delay = notifications.delays.batch_item;
+		return pause({
+			...delay,
+			min_ms: profile?.runtime.batch_min_ms ?? delay.min_ms,
+			max_ms: profile?.runtime.batch_max_ms ?? delay.max_ms
+		}, signal);
+	}
+	async function activateRoute(route) {
 		const generation = ++routeGeneration;
 		activeSingleAbort?.abort();
 		activeBatchManager?.destroy();
 		activeBatchManager = null;
-		document.querySelector("[data-markify-owned=\"history\"]")?.remove();
+		threadMark?.clear();
+		threadMark = void 0;
 		const toolbar = document.querySelector("#markify-container");
 		if (toolbar) toolbar.style.display = "none";
 		if (!route) return;
@@ -14136,7 +14260,7 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 		if (!profile) return;
 		if (route.kind === "thread") {
 			if (toolbar) toolbar.style.display = "flex";
-			await showDownloadStatus(url, () => generation === routeGeneration && window.location.href === url);
+			await showDownloadStatus(route, profile, generation);
 			return;
 		}
 		if (route.kind !== "listing" || generation !== routeGeneration) return;
@@ -14297,9 +14421,8 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 					timeout: notifications?.timeouts?.medium || 3e3
 				});
 				if (route?.id && profile) {
-					const { markAsDownloaded } = await Promise.resolve().then(() => download_history_exports);
 					await markAsDownloaded(route.id, profile.site.id, metadata.title || captured.metadata.title, "single", snapshotOf(metadata));
-					logger.info(`Marked ${route.id} as downloaded`);
+					refreshMarks(profile.site.id, [route.id]);
 				}
 			}
 			const stats = await GM.getValue("markify_stats", 0);
@@ -14320,39 +14443,47 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 			}
 		}
 	}
-	async function showDownloadStatus(url = window.location.href, active = () => true) {
-		document.querySelector("[data-markify-owned=\"history\"]")?.remove();
-		const route = routeFor(url);
-		if (route?.kind !== "thread" || !route.id) return;
-		const profile = getProfiles()[route.profileId];
-		const { isDownloaded } = await Promise.resolve().then(() => download_history_exports);
-		const downloaded = await isDownloaded(route.id, profile.site.id);
-		if (!active() || !downloaded) return;
-		const titleElement = document.querySelector("h1.text-xl, h1.font-bold, h1");
-		if (!titleElement) return;
-		const indicator = document.createElement("span");
-		indicator.dataset.markifyOwned = "history";
-		indicator.dataset.markifyStatus = "downloaded";
-		indicator.textContent = ui?.ui?.indicators?.downloaded_icon || "✓";
-		indicator.title = ui?.ui?.indicators?.downloaded_tooltip || "Already downloaded";
-		indicator.style.cssText = `
-        color: ${theme?.colors?.success || "#22c55e"};
-        font-size: ${ui?.ui?.indicators?.font_size_title || "1.2em"};
-        margin-right: 6px;
-        font-weight: bold;
-    `;
-		titleElement.insertBefore(indicator, titleElement.firstChild);
-		logger.info("Download status indicator added to post page");
+	var isCurrent = (route) => routeFor(window.location.href)?.key === route.key;
+	function showMark(route, profile, change) {
+		const icon = ui?.ui?.indicators?.downloaded_icon || "✓";
+		threadMark ??= new ThreadMark({
+			document,
+			selectors: profile.metadata?.title_selectors ?? [],
+			fallback: "#markify-container",
+			fontSize: ui?.ui?.indicators?.font_size_title || "1.2em"
+		}, route.pollMs);
+		threadMark.show(!change?.changed ? {
+			status: "downloaded",
+			text: icon,
+			title: ui?.ui?.indicators?.downloaded_tooltip || "Already downloaded",
+			color: theme?.colors?.success || "#22c55e"
+		} : {
+			status: "updated",
+			text: `${icon} ↻${change.newReplies ? ` +${change.newReplies}` : ""}`,
+			title: change.newReplies ? t$1(`Downloaded; ${change.newReplies} new replies since`, `已下载；之后新增 ${change.newReplies} 条回复`) : t$1("Downloaded; updated since", "已下载；之后有更新"),
+			color: theme?.colors?.warning || "#f59e0b"
+		});
+	}
+	async function showDownloadStatus(route, profile, generation) {
+		const active = () => generation === routeGeneration && isCurrent(route);
+		if (!route.id || !await isDownloaded(route.id, profile.site.id) || !active()) return;
+		showMark(route, profile);
 		try {
 			const status = await recordCheck(route.id, profile.site.id, await fetchThreadState(route.id, createProfileFetcher(profile), profile));
-			if (!active() || !status?.changed) return;
-			indicator.dataset.markifyStatus = "updated";
-			indicator.textContent = `${indicator.textContent} ↻${status.newReplies ? ` +${status.newReplies}` : ""}`;
-			indicator.title = status.newReplies ? t$1(`Downloaded; ${status.newReplies} new replies since`, `已下载；之后新增 ${status.newReplies} 条回复`) : t$1("Downloaded; updated since", "已下载；之后有更新");
-			indicator.style.color = theme?.colors?.warning || "#f59e0b";
+			if (active() && status?.changed) showMark(route, profile, status);
 		} catch (error) {
 			logger.info(`Update check skipped: ${error instanceof Error ? error.message : String(error)}`);
 		}
+	}
+	function refreshMarks(site, ids) {
+		const route = routeFor(window.location.href);
+		const profile = route ? getProfiles()[route.profileId] : void 0;
+		if (!route || !profile || profile.site.id !== site) return;
+		if (route.kind === "thread" && route.id && ids.includes(route.id)) showMark({
+			...route,
+			pollMs: profile.runtime.poll_ms
+		}, profile);
+		else activeBatchManager?.refresh();
 	}
 	async function createDownloadButton() {
 		const container = document.createElement("div");
@@ -14478,6 +14609,13 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 	function currentProfile() {
 		return Object.values(getProfiles()).find((profile) => profile.enabled && profile.site.origins.includes(window.location.origin));
 	}
+	function listingName(profile) {
+		const listing = new ProfileBatchCapability(profile, async () => null, {
+			document,
+			url: () => window.location.href
+		});
+		return listing.isListingPage() ? listing.getFilenameContext() : {};
+	}
 	var agentHost = {
 		version: pkg?.package?.version ?? "dev",
 		location: () => window.location.href,
@@ -14508,7 +14646,10 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 			}) + ".md";
 			if (options.download) {
 				downloadMarkdown(result.markdown, filename);
-				if (route?.id) await markAsDownloaded(route.id, profile.site.id, title, "single", snapshotOf(result.metadata));
+				if (route?.id) {
+					await markAsDownloaded(route.id, profile.site.id, title, "single", snapshotOf(result.metadata));
+					refreshMarks(profile.site.id, [route.id]);
+				}
 			}
 			const { report, ...metadata } = result.metadata;
 			return {
@@ -14555,9 +14696,12 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 			const profile = currentProfile();
 			return (await recordCheck(id, profile.site.id, await fetchThreadState(id, createProfileFetcher(profile), profile)))?.changed ?? true;
 		},
-		async downloadZip(items) {
+		async downloadZip(items, type) {
 			const profile = currentProfile();
 			const context = {
+				type: type ?? "export",
+				tagname: String(items.length),
+				...type ? {} : listingName(profile),
 				site: profile.site.id,
 				date: formatDate()
 			};
@@ -14584,6 +14728,7 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 				title,
 				...snapshotOf(metadata)
 			})), profile.site.id, "batch");
+			refreshMarks(profile.site.id, items.map((item) => item.id));
 			return archive;
 		},
 		delay: (signal) => configuredBatchDelay(signal ?? new AbortController().signal),
@@ -14682,7 +14827,7 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 					signal: abort
 				}),
 				save: async (items) => {
-					await agentHost.downloadZip(items);
+					await agentHost.downloadZip(items, "watch");
 				},
 				delay: (abort) => configuredBatchDelay(abort, profile),
 				load,
@@ -14714,20 +14859,6 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 			topic_id: id
 		}) : void 0;
 	}
-	function checkDelay(signal) {
-		return new Promise((resolve, reject) => {
-			const timer = setTimeout(() => {
-				signal.removeEventListener("abort", stop);
-				resolve();
-			}, 800 + Math.random() * 700);
-			function stop() {
-				clearTimeout(timer);
-				reject(new DOMException("Stopped", "AbortError"));
-			}
-			if (signal.aborted) stop();
-			else signal.addEventListener("abort", stop, { once: true });
-		});
-	}
 	function openHistory() {
 		const builtIn = Object.values(compiledConfig.adapters);
 		const profileFor = (siteId) => getProfiles()[siteId] ?? compiledConfig.adapters[siteId];
@@ -14750,9 +14881,17 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 					timeout: 3e3
 				});
 			},
-			remove: (siteId, id) => removeDownload(id, siteId),
+			async remove(siteId, id) {
+				await removeDownload(id, siteId);
+				const route = routeFor(window.location.href);
+				if (route?.profileId === siteId && route.id === id) {
+					threadMark?.clear();
+					threadMark = void 0;
+				}
+				activeBatchManager?.refresh();
+			},
 			sourceUrl: (siteId, id) => threadUrl(profileFor(siteId), id),
-			delay: checkDelay,
+			delay: (signal) => pause(notifications.delays.update_check, signal),
 			notify: (text) => {
 				GM.notification({
 					text,
@@ -14762,7 +14901,7 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 			},
 			async exportHistory() {
 				const backup = await exportHistory();
-				initiateDownload(new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" }), `markify-download-history-${backup.exportedAt.slice(0, 10)}.json`);
+				initiateDownload(new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" }), `markify-download-history-${formatDate()}.json`);
 				return backup.records.length;
 			},
 			importHistory: (text) => importHistory(text)
@@ -14907,13 +15046,12 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 					pollMs: getProfiles()[route.profileId].runtime.poll_ms
 				};
 			},
-			onRoute: (route, url) => {
-				activateRoute(route, url).catch((error) => console.error("[Markify] Route activation failed", error));
+			onRoute: (route) => {
+				activateRoute(route).catch((error) => console.error("[Markify] Route activation failed", error));
 			},
 			onError: (error) => console.error("[Markify] Route classification failed", error)
 		}).start();
 		if (agentSite) startWatch(agentSite);
-		console.log("[Markify] Ready! Click the button to download this page as Markdown.");
-		console.log("[Markify] Right-click the button to copy to clipboard instead.");
+		console.log("[Markify] Ready.");
 	})();
 })();
