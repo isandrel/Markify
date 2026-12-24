@@ -182,7 +182,7 @@ export async function fetchDiscuzContent(threadId: string, fetcher: HttpFetcher,
 
     context.onProgress?.('Fetching thread page 1');
     const first = await loadPage(threadId, 1, fetcher, config, context);
-    if (!first.posts.length) throw new ConversionError('INCOMPLETE_CONTENT', 'No posts found on the thread page', { stage: 'thread', page: 1 });
+    if (!first.posts.length) throw new ConversionError('INCOMPLETE_CONTENT', 'No posts found on the thread page, the site may show a check or login page instead', { stage: 'thread', page: 1 });
     if (first.pages > maxPages) throw new ConversionError('PAGE_LIMIT', `Thread has ${first.pages} pages; the limit is ${maxPages}`, { stage: 'thread', page: maxPages });
     const posts = new Map(first.posts.map(post => [post.pid, post]));
     // Every page or none: a missing page would look like a complete thread.

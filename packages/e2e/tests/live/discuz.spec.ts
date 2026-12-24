@@ -26,6 +26,10 @@ function frontmatter(markdown: string): Record<string, any> {
     return parseYaml(block![1]);
 }
 
+/** Every Discuz! page has this; a check page served with HTTP 200 in its place has not. */
+const FORUM_PAGE = /<div id="wp"/;
+const notTheForum = (source: string): never => skipBlocked(`answered with a page that is not the forum's (${source.length} characters): ${source.replace(/\s+/g, ' ').trim().slice(0, 200)}`);
+
 for (const site of sites) {
     test.describe(`${site.id} live site (logged out)`, () => {
         let discovered: Thread[] | undefined;
@@ -42,21 +46,18 @@ for (const site of sites) {
                 title: /class="[^"]*\bxst\b[^"]*"[^>]*>([^<]*)</.exec(row)?.[1] ?? '',
                 replies: Number(/<td class="num"><a[^>]*>(\d+)<\/a>/.exec(row)?.[1] ?? 0),
             }));
+            if (!threads.length && !FORUM_PAGE.test(text)) notTheForum(text);
             expect(threads.length, 'threads on the guide page').toBeGreaterThanOrEqual(1);
             // A few replies, on one page: guests may not read later pages on some forums.
             discovered = [...threads.filter(thread => thread.replies > 0 && thread.replies < 10), ...threads].slice(0, 3);
             return discovered;
         }
 
-        /**
-         * Opens a page in the browser. The forum can give a headless browser another page than the
-         * plain client got, with HTTP 200 and nothing of the thread: that is its answer, not our bug.
-         */
-        async function open(markify: MarkifyBrowser, page: Page, path: string, content: string): Promise<void> {
+        /** Opens a page in the browser, which can get a check page where the plain client did not. */
+        async function open(markify: MarkifyBrowser, page: Page, path: string): Promise<void> {
             await markify.open(`${site.base}/${path}`);
-            if (await page.locator(content).count()) return;
-            const shown = await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').trim().slice(0, 160));
-            skipBlocked(`${site.name} gave this browser a page without the thread${shown ? `: "${shown}"` : ' or any text'} (title "${await page.title()}")`);
+            const source = await page.content();
+            if (!FORUM_PAGE.test(source)) notTheForum(source);
         }
 
         test('CLI converts a real thread end to end', async ({ markify }) => {
@@ -76,7 +77,7 @@ for (const site of sites) {
 
         test('thread page: Download in the browser', async ({ markify, page }) => {
             const [thread] = await discover(markify);
-            await open(markify, page, `thread-${thread.id}-1-1.html`, '#postlist');
+            await open(markify, page, `thread-${thread.id}-1-1.html`);
             await expect(page.locator('#markify-container')).toBeVisible({ timeout: 30_000 });
             const { text } = await markify.download(() => page.locator('#markify-download-btn').dispatchEvent('click'));
             await attach(`export-${thread.id}.md`, text);
@@ -85,7 +86,7 @@ for (const site of sites) {
 
         test('guide list: threads get checkboxes', async ({ markify, page }) => {
             const threads = await discover(markify);
-            await open(markify, page, 'forum.php?mod=guide&view=new', '[id^="normalthread_"]');
+            await open(markify, page, 'forum.php?mod=guide&view=new');
             await expect.poll(() => page.locator('.markify-batch-checkbox').count(), { timeout: 30_000 }).toBeGreaterThanOrEqual(1);
             const ids = await page.locator('.markify-batch-checkbox').evaluateAll(list => list.map(box => (box as HTMLInputElement).dataset.itemId));
             expect(ids).toContain(threads[0].id);
