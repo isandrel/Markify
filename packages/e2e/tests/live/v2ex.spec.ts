@@ -29,14 +29,14 @@ test.describe('v2ex live site (logged out)', () => {
     const history = (markify: MarkifyBrowser) => (markify.store.get('markify_download_history') ?? {}) as Record<string, Json>;
 
     /**
-     * Topics with a few replies, from the public API through a plain HTTP client with
-     * its own default identity, as the CLI makes it. (The site challenges the headless
+     * Topics with a few replies, from the public API through a plain HTTP client, as
+     * the CLI makes it. (The site challenges the headless
      * browser, whose user agent says HeadlessChrome; the browser checks then skip.)
      */
     async function discover(markify: MarkifyBrowser): Promise<Topic[]> {
         if (discovered) return discovered;
         const url = `${V2EX}/api/topics/latest.json`;
-        const response = markify.network === 'live' ? await fetch(url).then(async r => ({ status: r.status, text: await r.text() })) : await markify.get(url);
+        const response = await markify.get(url);
         if (isChallenge(response.status, response.text)) skipBlocked(`${V2EX}/api answered with a bot check (HTTP ${response.status})`);
         expect(response.status, 'latest topics API').toBe(200);
         const topics: Topic[] = (JSON.parse(response.text) as Json[]).map(topic => ({ id: String(topic.id), title: topic.title, replies: topic.replies, node: `/go/${topic.node.name}` }));

@@ -68,6 +68,8 @@ export const p3aThreads: Record<string, P3AThread> = {
     '1022': { subject: 'Same title', author: 'quinn', bbcode: 'Second of two.', replies: 0 },
     '1023': { subject: 'Form and [brackets]', author: 'sam', bbcode: 'Asked nums[0], see [Acme 店面](https://example.org/a). [b]Passed[/b]', replies: 0, form: [{ optionid: 3089, value: '3' }, { optionid: 3047, value: 'acme' }] },
     '1024': { subject: 'Too many requests', author: 'tom', bbcode: 'x', replies: 0, status: 429 },
+    // Without a login or enough points the site shows a notice in place of the salary.
+    '1025': { subject: 'Hidden numbers', author: 'uma', bbcode: 'Offer details.\nBase 200k.', replies: 0 },
     '10011': { subject: 'Substring id collision', author: 'rob', bbcode: 'Not 1001.', replies: 0 },
 };
 
@@ -281,5 +283,11 @@ function api(url: URL): FakeResponse {
 export const onePoint3Acres: FakeSite = {
     origins: [P3A, P3A_INSTANT, P3A_API],
     respond: url => url.origin === P3A_API ? api(url) : url.origin === P3A_INSTANT ? instant(url) : site(url),
-    loggedOut: url => url.origin === P3A_API && /^\/api\/posts\/\d+\/nested-posts$/.test(url.pathname) ? json({ errno: -1, msg: LOGIN_FIRST }, 401) : undefined,
+    loggedOut(url) {
+        if (url.origin !== P3A_API) return undefined;
+        if (/^\/api\/posts\/\d+\/nested-posts$/.test(url.pathname)) return json({ errno: -1, msg: LOGIN_FIRST }, 401);
+        if (!url.pathname.endsWith('/home-threads/1025')) return undefined;
+        const open = api(url);
+        return { ...open, body: open.body.replace('Base 200k.', '本帖隐藏内容需要积分高于 100 才可浏览。') };
+    },
 };

@@ -29,17 +29,9 @@ for (const site of sites) {
     test.describe(`${site.id} live site (logged out)`, () => {
         let discovered: Thread[] | undefined;
 
-        async function get(markify: MarkifyBrowser, url: string): Promise<{ status: number; text: string }> {
-            if (markify.network !== 'live') return markify.get(url);
-            const response = await fetch(url);
-            // Some Discuz! forums are GBK; Response.text() would garble them.
-            const charset = /charset=([\w-]+)/i.exec(response.headers.get('content-type') ?? '')?.[1]?.toLowerCase() ?? 'utf-8';
-            return { status: response.status, text: new TextDecoder(charset === 'gbk' || charset === 'gb2312' ? 'gb18030' : charset).decode(await response.arrayBuffer()) };
-        }
-
         async function discover(markify: MarkifyBrowser): Promise<Thread[]> {
             if (discovered) return discovered;
-            const { status, text } = await get(markify, `${site.base}/forum.php?mod=guide&view=new`);
+            const { status, text } = await markify.get(`${site.base}/forum.php?mod=guide&view=new`);
             const refusal = text.indexOf('<div id="messagetext"');
             const notice = refusal < 0 ? undefined : /<p>([^<]+)/.exec(text.slice(refusal))?.[1].trim();
             if (status === 403 || status === 503 || notice) skipBlocked(`${site.name} answered HTTP ${status}${notice ? ` with "${notice}"` : ''}`);

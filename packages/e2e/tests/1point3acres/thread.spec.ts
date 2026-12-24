@@ -128,6 +128,15 @@ test.describe('single thread export', () => {
         expect((await markify.lastNotification('Copied to clipboard!')).text).toContain('nested replies ×2 (login required)');
     });
 
+    test('content the site hides without a login is reported, not passed off as the whole thread', async ({ markify, page }) => {
+        markify.loggedOut = true;
+        await markify.open(`${P3A}/home/thread/1025`);
+        const { text } = await markify.download(() => page.locator('#markify-download-btn').click());
+        expect(text).toContain('Offer details.');
+        expect(text).toContain('本帖隐藏内容需要积分高于 100 才可浏览。');
+        expect((await markify.lastNotification('Downloaded as')).text).toContain('Not included: hidden content ×1');
+    });
+
     test('a page of exactly 20 replies needs the empty terminal page', async ({ markify, page }) => {
         await markify.open(`${P3A}/home/thread/1007`);
         const { text } = await markify.download(() => page.locator('#markify-download-btn').click());

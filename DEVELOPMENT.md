@@ -44,6 +44,7 @@ A `forum-json` profile can also map, all optional:
 - `api.bbcode_tags`: the forum's own tags. Any other `[bracketed]` text is kept as the author wrote it.
 - `api.fields.extra` (thread values for the frontmatter), `post_extra` (counts after a post's date), `ratings` and `rating`, `post.reply_to` and `post.reply_to_id`. A path can go through a list: `tags.displayname`.
 - `api.options_endpoint` with `fields.has_options`, `fields.options` and `[[options]]`: the thread's form. The API sends ids and codes, `[[options]]` names them. Add an entry when a report says `option names`.
+- `api.hidden_pattern`: the line the site shows in place of content that needs a login or more points. The report counts it as missing.
 - `api.fields.unsupported`: parts Markify cannot convert, so the report names them.
 
 `[watch]` in a profile gives a site watch mode: the JSON list to read, where its fields are, and the rules that pick a thread (`packages/core/src/adapters/watch.ts` finds them, `packages/userscript/src/watch.ts` runs the rounds). A site without the section has no watch mode.

@@ -53,6 +53,16 @@ bun run stage:release -- 0.0.7
 3. Click **📥 Download** to save as `.md` file
 4. Click **📋 Copy** to copy to clipboard
 
+### Without a login
+
+Everything above works without a login too, for what the site shows to guests. What it keeps back is named, in the file and in the message after the download:
+
+- **A thread that needs a login** is not saved; the message shows the site's own reason.
+- **Parts of a thread**, such as 1Point3Acres' longer nested replies or text that needs more points, are listed after "Not included".
+- **A saved note keeps what it has**: updating it with a guest's export (`markify file`) never removes replies or text the guest could not see.
+
+A human check or rate limit stops the export. Markify does not get past either; open the site in your browser first.
+
 ## For AI agents: `window.markify`
 
 Sites like 1Point3Acres hide content behind login and bot protection, which a local AI tool can't get past. An agent that drives **your own browser** can. Tools that do this include Chrome DevTools MCP (`evaluate_script`), Claude in Chrome, and Playwright attached to your profile. Markify then gives the agent Markdown directly, so it doesn't have to scrape the page.

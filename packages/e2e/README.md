@@ -82,4 +82,4 @@ Harness helpers available to every site:
 - `markify.loggedOut = true` makes the fixture sites answer as they do without a login (`loggedOut` in the site's `FakeSite`); for the CLI and MCP server set `MARKIFY_E2E_LOGGED_OUT=1`.
 - `markify.intercept(url, handler)` replaces a response for one test, and `'hang'` never answers. `markify.hold(url)` pauses a request until `release()`. `markify.abortedRequests` lists cancelled GM requests.
 - `markify.runMenu(label)` invokes a registered menu command.
-- In live specs, `markify.get(url)` fetches through the same fixture/live switch. `isChallenge()` and `skipBlocked()` apply the shared bot-protection policy.
+- In live specs, `markify.get(url)` fetches as the CLI does, as a plain client that names Markify (offline it reads the fixtures). `isChallenge()` and `skipBlocked()` apply the shared bot-protection policy.

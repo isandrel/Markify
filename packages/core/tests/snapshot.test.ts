@@ -55,6 +55,16 @@ describe('a saved 1Point3Acres thread', () => {
         expect(markdown).not.toContain('No longer on the site');
     });
 
+    test('content hidden without a login is kept from the saved copy, and its notice is not an edit', async () => {
+        const notice = '本帖隐藏内容需要积分高于 100 才可浏览。';
+        const [open, closed] = [await exported('Hello\nsecret', [reply(1, 'one')]), await exported(`Hello\n${notice}`, [reply(1, 'one')])];
+        expect((await update(open, closed)).markdown).toContain('> secret');
+        const opened = await update(closed, open);
+        expect(opened.markdown).toContain('secret');
+        expect(opened.markdown).not.toContain(notice);
+        expect(opened.markdown).not.toContain('Earlier version');
+    });
+
     test('keeps fields and tags added to the note', async () => {
         const saved = (await exported('Hello', [])).replace('tags:\n', 'rating: 5\ntags:\n  - mine\n');
         const { markdown } = await update(saved, await exported('Hello', []));

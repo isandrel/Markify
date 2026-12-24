@@ -3,9 +3,7 @@ import { join } from 'node:path';
 import { test, expect } from '@playwright/test';
 import { blogArticle, BLOG, JINA, LINUXDO, P3A, P3A_API, P3A_INSTANT, USCF, V2EX } from '../../fixtures';
 import { runCli, serve, tempDir } from '../../support/processes';
-import { version } from '../../support/harness';
-
-const UA = `Markify/${version} (+https://github.com/isandrel/Markify)`;
+import { toolUserAgent as UA, version } from '../../support/harness';
 
 test.describe('markify CLI', () => {
     test('version, help and unknown commands', async () => {

@@ -250,11 +250,12 @@ for (const site of sites) {
             await expect(row(second.id)).toHaveText('Up to date', { timeout: 30_000 });
         });
 
-        test('CLI converts a real topic end to end', async ({ markify, page }) => {
-            const { topics: [topic] } = await discover(markify, page);
-            // The CLI is a plain HTTP client: data-centre IPs get the bot challenge there.
-            const probe = await markify.get(`${site.origin}/raw/${topic.id}?page=1`);
-            if (isChallenge(probe.status, probe.text)) skipBlocked(`/raw/ answered HTTP ${probe.status} to a plain HTTP client`);
+        test('CLI converts a real topic end to end', async ({ markify }) => {
+            // Found the way the CLI reads, so it runs even where the browser is challenged.
+            const listing = await markify.get(`${site.origin}/latest.json`);
+            if (isChallenge(listing.status, listing.text)) skipBlocked(`/latest.json answered HTTP ${listing.status} to a plain HTTP client`);
+            expect(listing.status, 'latest topics').toBe(200);
+            const topic = (JSON.parse(listing.text).topic_list.topics as Json[]).find(entry => !entry.pinned && !entry.closed)!;
             const out = join(tempDir(), `${topic.id}.md`);
             const result = await runCli(['convert', `${site.origin}/t/topic/${topic.id}`, '-o', out]);
             expect(result.status, result.stderr).toBe(0);

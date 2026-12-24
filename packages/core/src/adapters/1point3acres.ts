@@ -185,10 +185,13 @@ export async function fetchForumApiContent(
     const ratingTemplate = blockTemplate(config, 'rating');
     const missing: ExportReport['missing'] = [];
     let lostAttachments = 0;
+    const hiddenLine = typeof api.hidden_pattern === 'string' ? new RegExp(api.hidden_pattern, 'gm') : undefined;
+    let hidden = 0;
     /** A body as Markdown, followed by the ratings it got. */
     const body = (item: JsonRecord, text: string, mapping: JsonRecord): string => {
         const files = attachmentsOf(item, mapping, fields);
         lostAttachments += unresolvedAttachments(text, files);
+        if (hiddenLine) hidden += [...text.matchAll(hiddenLine)].length;
         const ratings = ratingsOf(item, fields, ratingTemplate);
         return bodyToMarkdown(text, format, files, bbcodeTags) + (ratings ? `\n\n${ratings}` : '');
     };
@@ -299,6 +302,7 @@ export async function fetchForumApiContent(
         ...values, frontmatter, content: threadForm ? `${threadForm}\n\n${delimiter}\n\n${main}` : main, comments, delimiter, date: postedAt,
     });
     if (missingTotal) missing.push({ part: 'nested replies', count: missingTotal, reason: missingReason ?? 'not returned by the API' });
+    if (hidden) missing.push({ part: 'hidden content', count: hidden, reason: 'the site shows a notice instead, a login or more points may open it' });
     if (lostAttachments) missing.push({ part: 'attachments', count: lostAttachments, reason: 'the API gives no address for them' });
     const report: ExportReport = { complete: !missing.length, posts: allPosts.length, replies: exported - allPosts.length, pages: pageCount, missing };
     context.onMetadata?.({

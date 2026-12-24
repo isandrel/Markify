@@ -19,6 +19,9 @@ const require = createRequire(import.meta.url);
 export const version = readFileSync(join(repoRoot, 'config/package.toml'), 'utf8').match(/^version\s*=\s*"([^"]+)"/m)![1];
 export const userscriptPath = join(repoRoot, `packages/userscript/dist/markify-v${version}.user.js`);
 
+/** What the CLI and MCP server send, see `[http] user_agent` in config/notifications.toml. */
+export const toolUserAgent = `Markify/${version} (+https://github.com/isandrel/Markify)`;
+
 export interface Metadata { matches: string[]; requires: string[]; grants: string[]; connects: string[] }
 
 export function readMetadata(source: string): Metadata {
@@ -196,15 +199,20 @@ export class MarkifyBrowser {
         this.lastLiveRequest = Date.now();
         try {
             const response = await fetch(url, { headers: { 'User-Agent': this.userAgent, 'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8', ...headers } });
-            return { status: response.status, body: await response.text(), contentType: response.headers.get('content-type') ?? '' };
+            const contentType = response.headers.get('content-type') ?? '';
+            // Some Discuz! forums are GBK; Response.text() would garble them.
+            const charset = /charset=([\w-]+)/i.exec(contentType)?.[1]?.toLowerCase() ?? 'utf-8';
+            const body = new TextDecoder(charset === 'gbk' || charset === 'gb2312' ? 'gb18030' : charset).decode(await response.arrayBuffer());
+            return { status: response.status, body, contentType };
         } catch {
             return null;
         }
     }
 
-    /** GET from the test process through the same fixture/live switch the userscript uses. */
+    /** GET as the CLI makes it: a plain HTTP client that says it is Markify. On the live network a site that does not answer skips the test. */
     async get(url: string): Promise<{ status: number; text: string }> {
-        const response = await this.resolve(url);
+        const response = this.network === 'live' ? await this.liveFetch(url, { 'User-Agent': toolUserAgent }) : await this.resolve(url);
+        if (!response && this.network === 'live') skipBlocked(`${BLOCKED}: ${url} could not be loaded`);
         if (!response || response === 'hang') throw new Error(`No response for ${url}`);
         return { status: response.status, text: response.body };
     }
