@@ -185,6 +185,13 @@ describe('everything the thread API sends', () => {
         expect(failed.report).toMatchObject({ complete: false, missing: [{ part: 'options', reason: 'HTTP 500 during options' }] });
     });
 
+    test('a notice in place of hidden content is reported as missing', async () => {
+        const hidden = structuredClone(rich);
+        hidden.thread.message_bbcode = 'Intro\n本帖隐藏内容需要积分高于 100 才可浏览。\nEnd';
+        const { report } = await run({ get: async url => ({ status: 200, ok: true, text: JSON.stringify(url.includes('nested-posts') ? { errno: 0, posts: [post] } : url.endsWith('/options') ? { errno: 0, options: [] } : hidden) }) });
+        expect(report).toMatchObject({ complete: false, missing: [{ part: 'hidden content', count: 1 }] });
+    });
+
     test('a thread without a form costs no extra request', async () => {
         const seen: string[] = [];
         await fetchForumApiContent('123', { get: async url => { seen.push(url); return fetcher().get(url); } }, acres);
@@ -266,13 +273,6 @@ describe('nested replies (楼中楼)', () => {
         await expect(fetchForumApiContent('123', refuse(401, '{"errno":-1,"msg":"请先登录"}'), acres)).rejects.toMatchObject({ code: 'ACCESS_DENIED', message: 'HTTP 401 during thread: 请先登录' });
         await expect(fetchForumApiContent('123', refuse(200, '{"errno":7,"msg":"抱歉，您没有权限"}'), acres)).rejects.toMatchObject({ code: 'API_REJECTED', message: 'The site answered during thread: 抱歉，您没有权限' });
         await expect(fetchForumApiContent('123', refuse(403, 'no'), acres)).rejects.toMatchObject({ code: 'ACCESS_DENIED', message: 'HTTP 403 during thread: the site refuses access, a login or more rights may be needed' });
-    });
-
-    test('a notice in place of hidden content is reported as missing', async () => {
-        const hidden = structuredClone(rich);
-        hidden.thread.message_bbcode = 'Intro\n本帖隐藏内容需要积分高于 100 才可浏览。\nEnd';
-        const { report } = await run({ get: async url => ({ status: 200, ok: true, text: JSON.stringify(url.includes('nested-posts') ? { errno: 0, posts: [post] } : url.endsWith('/options') ? { errno: 0, options: [] } : hidden) }) });
-        expect(report).toMatchObject({ complete: false, missing: [{ part: 'hidden content', count: 1 }] });
     });
 
     test('what several exports lack is added up by part and reason', () => {
