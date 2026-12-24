@@ -25,7 +25,8 @@ concurrency:
 
 # Repository variables (Settings → Secrets and variables → Actions → Variables):
 #   LIVE_RUNNER      runner label; default ubuntu-latest, whose IPs get the sites' bot challenge,
-#                    so those checks are skipped there. Set e.g. "self-hosted" to run them for real.
+#                    so those checks are skipped there. Keep it in this public repository; see
+#                    packages/e2e/README.md for running them for real.
 #   LIVE_THREAD_IDS  comma-separated public thread ids probed when the discover page is blocked.
 jobs:
   live:
