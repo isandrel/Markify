@@ -49,6 +49,12 @@ A `forum-json` profile can also map, all optional:
 
 `[snapshot]` in a profile lets `markify file` update a saved thread (`packages/core/src/snapshot.ts`): `post_pattern` finds where a post starts and its id, `volatile` lists lines whose counts are not an edit, `gap_pattern` is the note an incomplete export leaves. Change them together with the templates they match. The texts it adds are in `config/templates.toml`.
 
+An engine that sends several requests for one thread wraps the transport once with `pacedFetcher` (`packages/core/src/adapters/protocol.ts`), so `api.page_delay` lies between every two of them, whatever they ask for.
+
+A thread's route key is its site and id, not its address: Discourse changes the address while the reader scrolls, and that must not restart anything. `ThreadMark` (`packages/userscript/src/thread-mark.ts`) keeps the ✓ on the title when a page draws the title again.
+
+Dates in file names and frontmatter are the user's local date (`formatDate`).
+
 Every `forum-json` export reports what it holds (`ExportReport` in `packages/core/src/types.ts`): add to `missing` whenever a part of the thread is left out.
 
 The profile schema is implemented in `packages/core/src/config/schema.ts`. Disk loading is explicit through `packages/core/src/config/disk.ts`; browser builds receive the validated registry through Vite. Do not add site-specific branches to the batch manager, navigation controller, transport, or history module.

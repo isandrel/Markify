@@ -5,6 +5,7 @@
 import { parse as parseYaml } from 'yaml';
 import { test, expect } from './harness';
 import { discourseRows, type DiscourseSpec } from '../fixtures';
+import { today } from './time';
 
 type Page = import('@playwright/test').Page;
 
@@ -18,7 +19,6 @@ export interface DiscourseSite {
 
 /** Mirrors core's filename sanitising for the characters these fixtures use. */
 const fileName = (title: string) => title.replace(/[<>:"/\\|?*]/g, '-').replace(/-+/g, '-').trim();
-const today = () => new Date().toISOString().slice(0, 10);
 const boxIds = (page: Page) => page.locator('.markify-batch-checkbox').evaluateAll(list => list.map(box => (box as HTMLInputElement).dataset.itemId));
 
 export function discourseSuite({ id, spec, tags }: DiscourseSite): void {
@@ -57,6 +57,32 @@ export function discourseSuite({ id, spec, tags }: DiscourseSite): void {
 
             await markify.open(`${origin}/t/${singleId}`);
             expect((await markify.download(() => page.locator('#markify-download-btn').click())).name).toBe(`${fileName(single.title)}.md`);
+        });
+
+        test('scrolling, which changes the address, asks for nothing, cancels nothing and leaves the site\'s header alone', async ({ markify, page }) => {
+            markify.store.set('markify_download_history', { [`${id}:${multiId}`]: { id: multiId, site: id, title: multi.title, downloadedAt: '2030-01-01T00:00:00.000Z', type: 'single' } });
+            await markify.open(`${origin}/t/some-slug/${multiId}`);
+            const mark = page.locator('[data-markify-owned="history"]');
+            const checks = () => markify.apiRequests(`${origin}/t/${multiId}.json`).length;
+            await expect(page.locator('#topic-title [data-markify-owned="history"]')).toHaveCount(1);
+            await expect.poll(checks).toBe(1);
+            // Discourse docks the title in its header and puts the post number in the address.
+            await page.evaluate(() => {
+                document.querySelector('#topic-title')!.remove();
+                document.body.insertAdjacentHTML('afterbegin', '<header class="d-header"><h1 class="header-title">Docked</h1></header>');
+            });
+            const { text } = await markify.download(async () => {
+                await page.locator('#markify-download-btn').click();
+                for (const post of [5, 9]) {
+                    await page.evaluate(number => history.replaceState(null, '', location.pathname.replace(/(\/t\/[^/]+\/\d+).*/, `$1/${number}`)), post);
+                    await page.waitForTimeout(700);
+                }
+            });
+            expect(text).toContain(multi.pages[0]);
+            await expect(page.locator('.d-header [data-markify-owned="history"]')).toHaveCount(0);
+            await expect(mark).toHaveCount(1);
+            // The export reads the topic's details once; nothing else asked for them.
+            expect(checks()).toBeLessThanOrEqual(2);
         });
 
         for (const [topicId, topic] of failing) {
@@ -126,6 +152,8 @@ export function discourseSuite({ id, spec, tags }: DiscourseSite): void {
             await expect(page.locator('#markify-batch-panel button')).toHaveText('📥 Download Selected (1)');
             const zip = await markify.downloadZip(() => page.locator('#markify-batch-panel button').click());
             expect(zip.name).toBe(`${id}-latest-latest-${today()}.zip`);
+            // The row says so at once, without a reload.
+            await expect(page.locator(`.markify-checkbox-wrapper:has([data-item-id="${spec.latest[0]}"]) .markify-history-indicator`)).toHaveAttribute('data-markify-status', /downloaded|updated/);
             expect(Object.keys(zip.files)).toEqual([`${spec.latest[0]} - ${fileName(spec.topics[spec.latest[0]].title)}.md`]);
         });
 

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { matchesPattern } from '../src/adapters/base';
+import { formatDate } from '../src/utils';
 import { attributes, decodeEntities, findTag, innerHtml, plainText, rewriteHtml, scanHtml, textContent } from '../src/utils/html';
 
 describe('HTML without a DOM', () => {
@@ -53,4 +54,10 @@ describe('URL patterns', () => {
         expect(matchesPattern('anything', '*')).toBe(true);
         expect(matchesPattern('https://acme.example/a', /acme/)).toBe(true);
     });
+});
+
+test('dates are the user\'s own, not UTC', () => {
+    const zone = process.env.TZ;
+    process.env.TZ = 'America/Los_Angeles';
+    try { expect(formatDate(new Date('2026-12-24T01:30:00Z'))).toBe('2026-12-23'); } finally { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone; }
 });

@@ -93,8 +93,8 @@ export interface AgentHost {
     watch(): Promise<Record<string, unknown> | null>;
     /** One light request: whether a saved thread has new activity since it was saved. */
     changed(id: string): Promise<boolean>;
-    /** Downloads a ZIP named like a batch download, records history, returns the archive name. */
-    downloadZip(items: { id: string; title: string; markdown: string; metadata?: Record<string, unknown> }[]): Promise<string>;
+    /** Downloads a ZIP named like a batch download (`type` says what made it, else the open listing), records history, returns the archive name. */
+    downloadZip(items: { id: string; title: string; markdown: string; metadata?: Record<string, unknown> }[], type?: string): Promise<string>;
     delay(signal?: AbortSignal): Promise<void>;
     /** The site's current token, or undefined when the API is off for it. Read on every call, so the menu revokes at once. */
     token(siteId: string): Promise<string | undefined>;

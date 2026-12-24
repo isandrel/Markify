@@ -11,6 +11,8 @@ export interface HttpFetcher {
      * Perform a GET request and return the response text
      */
     get(url: string, options?: FetchOptions): Promise<FetchResponse>;
+    /** Awaited before each request, outside its timeout. */
+    pause?(signal?: AbortSignal): Promise<void>;
 }
 
 export interface FetchOptions {

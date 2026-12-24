@@ -63,6 +63,7 @@ interface NotificationConfig {
     delays: {
         cleanup: number;
         batch_item: import('@markify/core/utils/http').DelayConfig;
+        update_check: import('@markify/core/utils/http').DelayConfig;
         dom_stabilize: number;
         rate_limit: number;
     };

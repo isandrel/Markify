@@ -6,15 +6,28 @@ export const t = (english: string, chinese: string) => (zh ? chinese : english);
 
 export const escape = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
-/** Mounts an open shadow root on the page, so site styles cannot reach the dialog. */
-export function mountDialog(id: string): { element: HTMLElement; root: ShadowRoot; close: () => void } {
+/**
+ * Mounts an open shadow root on the page, so site styles cannot reach the dialog.
+ * Escape closes it wherever the focus is: drawing it again drops the focused button.
+ */
+export function mountDialog(id: string, onEscape?: () => void): { element: HTMLElement; root: ShadowRoot; close: () => void } {
     document.getElementById(id)?.remove();
     const element = document.createElement('div');
     element.id = id;
     element.setAttribute('data-markify-owned', id);
     const root = element.attachShadow({ mode: 'open' });
     document.body.appendChild(element);
-    return { element, root, close: () => element.remove() };
+    const close = () => {
+        document.removeEventListener('keydown', escapeKey, true);
+        element.remove();
+    };
+    function escapeKey(event: KeyboardEvent): void {
+        if (event.key !== 'Escape') return;
+        event.stopPropagation();
+        (onEscape ?? close)();
+    }
+    document.addEventListener('keydown', escapeKey, true);
+    return { element, root, close };
 }
 
 export const DIALOG_STYLE = `

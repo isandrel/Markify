@@ -5,6 +5,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect, type MarkifyBrowser } from '../../support/harness';
 import { DEFAULT_UPDATED, LINUXDO, P3A } from '../../fixtures';
+import { today } from '../../support/time';
 
 const HISTORY = 'markify_download_history';
 /** The 1Point3Acres fixture's lastpost (EPOCH + 1h). */
@@ -118,7 +119,7 @@ test.describe('download history and updates', () => {
         await markify.runMenu('Download History');
         await expect(history(page).locator('.backup')).toContainText('not part of the settings backup');
         const { name, text } = await markify.download(() => history(page).locator('[data-action="export-file"]').click());
-        expect(name).toBe(`markify-download-history-${new Date().toISOString().slice(0, 10)}.json`);
+        expect(name).toBe(`markify-download-history-${today()}.json`);
         const backup = JSON.parse(text);
         expect(backup).toMatchObject({ kind: 'markify-download-history', version: 1 });
         expect(backup.records.map((record: Seed) => `${record.site}:${record.id}`)).toEqual(['1point3acres:1001', 'linuxdo:400001']);

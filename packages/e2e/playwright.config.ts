@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 import type { NetworkMode } from './support/harness';
+import { TIME_ZONE } from './support/time';
 
 /**
  * One project per site, plus site-independent userscript behaviour, the
@@ -50,7 +51,7 @@ export default defineConfig<{ network: NetworkMode }>({
                 network: 'live' as const,
                 userAgent: devices['Desktop Chrome'].userAgent,
                 locale: 'zh-CN',
-                timezoneId: 'America/Los_Angeles',
+                timezoneId: TIME_ZONE,
                 navigationTimeout: 60_000,
                 trace: 'retain-on-failure' as const,
             },

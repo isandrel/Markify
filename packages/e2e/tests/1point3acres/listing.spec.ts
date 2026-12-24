@@ -1,8 +1,8 @@
 import { test, expect } from '../../support/harness';
 import { AD_ID, P3A, P3A_API, discoverFeed, favoriteIds, hotIds } from '../../fixtures';
+import { today } from '../../support/time';
 
 const threadApi = (id: string) => `${P3A_API}/api/v3/home-threads/${id}`;
-const today = () => new Date().toISOString().slice(0, 10);
 const boxIds = (page: import('@playwright/test').Page) => page.locator('.markify-batch-checkbox')
     .evaluateAll(list => list.map(box => (box as HTMLInputElement).dataset.itemId));
 

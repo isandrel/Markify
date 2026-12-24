@@ -109,6 +109,7 @@ export async function request(
     details: { stage: string; adapterId?: string; page?: number },
 ): Promise<FetchResponse> {
     assertNotAborted(options.signal);
+    await fetcher.pause?.(options.signal);
     const controller = new AbortController();
     let timeout: ReturnType<typeof setTimeout> | undefined;
     let rejectAbort: (error: ConversionError) => void = () => {};
@@ -146,6 +147,18 @@ export function requireOk(response: FetchResponse, stage: string): void {
         response.status === 401 || response.status === 403 ? 'ACCESS_DENIED' : 'HTTP_ERROR',
         `HTTP ${response.status} during ${stage}`, { stage, status: response.status },
     );
+}
+
+/** The same transport with the profile's `page_delay` between every two requests of one export, whatever they ask for. */
+export function pacedFetcher(fetcher: HttpFetcher, api: JsonRecord): HttpFetcher {
+    let first = true;
+    return {
+        get: (url, options) => fetcher.get(url, options),
+        async pause(signal) {
+            if (!first) await pageDelay(api, signal);
+            first = false;
+        },
+    };
 }
 
 export async function pageDelay(api: JsonRecord, signal?: AbortSignal): Promise<void> {

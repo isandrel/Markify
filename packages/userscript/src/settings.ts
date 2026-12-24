@@ -269,6 +269,8 @@ export async function showSettings(host: SettingsHost): Promise<void> {
                 return;
             default: return;
         }
+        // Drawing the form again must not lose what was typed and not saved yet.
+        collect();
         await render();
     }
 
@@ -291,7 +293,6 @@ export async function showSettings(host: SettingsHost): Promise<void> {
         void render().catch(fail);
     });
     root.addEventListener('input', () => updatePreviews());
-    root.addEventListener('keydown', event => { if ((event as KeyboardEvent).key === 'Escape') close(); });
 
     await render();
 }

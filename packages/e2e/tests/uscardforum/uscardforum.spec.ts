@@ -31,6 +31,7 @@ test.describe('watch mode', () => {
         turnOn(markify, { rules: [{ name: 'cards', text: 'amex|chase' }] });
         const zip = await markify.downloadZip(() => markify.open(`${USCF}/t/chase-5-24-rule/2002`));
         expect(Object.keys(zip.files).sort()).toEqual(['2001 - Amex Platinum offer.md', '2002 - Chase 5-24 rule.md']);
+        expect(zip.name).toMatch(/^uscardforum-watch-2-\d{4}-\d{2}-\d{2}\.zip$/);
         expect(zip.files['2001 - Amex Platinum offer.md']).toContain('Second page reply.');
         await expect.poll(() => Object.keys(markify.store.get('markify_download_history') as object ?? {}).sort()).toEqual(['uscardforum:2001', 'uscardforum:2002']);
         await markify.lastNotification('Watch saved 2 threads');

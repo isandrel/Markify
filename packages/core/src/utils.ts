@@ -10,10 +10,11 @@ export function sanitizeFilename(filename: string): string {
 }
 
 /**
- * Format current date as YYYY-MM-DD
+ * YYYY-MM-DD where the user is: the UTC date is already tomorrow in the American evening.
  */
 export function formatDate(date: Date = new Date()): string {
-    return date.toISOString().split('T')[0];
+    const part = (value: number) => String(value).padStart(2, '0');
+    return `${date.getFullYear()}-${part(date.getMonth() + 1)}-${part(date.getDate())}`;
 }
 
 /** A YAML scalar: plain when that is unambiguous, otherwise a JSON (double-quoted YAML) string. */

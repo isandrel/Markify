@@ -131,16 +131,16 @@ export class BatchDownloadManager {
                 if (!current.has(id)) this.selected.delete(id);
             }
             for (const row of current.values()) {
-                const existing = this.rows.get(row.id);
-                if (existing) { existing.row = row; continue; }
-                const record = records.find(entry => entry.site === this.adapter.siteId && entry.id === row.id);
-                this.rows.set(row.id, this.attach(row, record));
+                const owned = this.rows.get(row.id) ?? this.attach(row);
+                owned.row = row;
+                this.rows.set(row.id, owned);
+                this.indicate(owned, records.find(entry => entry.site === this.adapter.siteId && entry.id === row.id));
             }
             this.updateControls();
         }
     }
 
-    private attach(row: BatchRow, record?: HistoryRecord): OwnedRow {
+    private attach(row: BatchRow): OwnedRow {
         const doc = this.services.document;
         const wrapper = doc.createElement('div');
         wrapper.className = 'markify-checkbox-wrapper';
@@ -171,18 +171,6 @@ export class BatchDownloadManager {
             this.updateControls();
         });
         wrapper.appendChild(checkbox);
-        if (record) {
-            // Changed since download: the listing shows later activity, or a check found it.
-            const listed = !!(row.activity && record.downloadedAt && Date.parse(row.activity) > Date.parse(record.downloadedAt));
-            const changed = listed || (!!record.downloadedAt && updateStatus(record as DownloadRecord).changed);
-            const indicator = doc.createElement('span');
-            indicator.className = 'markify-history-indicator';
-            indicator.dataset.markifyStatus = changed ? 'updated' : 'downloaded';
-            indicator.textContent = changed ? '✓↻' : '✓';
-            indicator.title = changed ? 'Downloaded; updated since' : 'Already downloaded';
-            indicator.style.cssText = `color:${changed ? '#f59e0b' : '#22c55e'};margin-left:4px;`;
-            wrapper.appendChild(indicator);
-        }
         const host = row.element.tagName === 'TR' ? row.link.closest<HTMLElement>('td, th') ?? row.element : row.element;
         const owned = { host, row, wrapper, checkbox, position: host.style.position, padding: host.style.paddingLeft };
         const padding = Number.parseFloat(doc.defaultView?.getComputedStyle?.(host).paddingLeft ?? '') || 0;
@@ -190,6 +178,23 @@ export class BatchDownloadManager {
         host.style.paddingLeft = `${padding + 36}px`;
         host.appendChild(wrapper);
         return owned;
+    }
+    /** The mark of a downloaded row, kept in step with the history. */
+    private indicate({ row, wrapper }: OwnedRow, record?: HistoryRecord): void {
+        const existing = wrapper.querySelector<HTMLElement>('.markify-history-indicator');
+        if (!record) { existing?.remove(); return; }
+        // Changed since download: the listing shows later activity, or a check found it.
+        const listed = !!(row.activity && record.downloadedAt && Date.parse(row.activity) > Date.parse(record.downloadedAt));
+        const changed = listed || (!!record.downloadedAt && updateStatus(record as DownloadRecord).changed);
+        const status = changed ? 'updated' : 'downloaded';
+        if (existing?.dataset.markifyStatus === status) return;
+        const indicator = existing ?? this.services.document.createElement('span');
+        indicator.className = 'markify-history-indicator';
+        indicator.dataset.markifyStatus = status;
+        indicator.textContent = changed ? '✓↻' : '✓';
+        indicator.title = changed ? 'Downloaded; updated since' : 'Already downloaded';
+        indicator.style.cssText = `color:${changed ? '#f59e0b' : '#22c55e'};margin-left:4px;`;
+        if (!existing) wrapper.appendChild(indicator);
     }
     private detach(owned: OwnedRow): void {
         owned.wrapper.remove();
@@ -298,7 +303,7 @@ export class BatchDownloadManager {
             if (!active()) return;
             this.services.download(blob, `${applyFilenameTemplate(filenames.batch, context)}.zip`);
             if (!active()) return;
-            try { await this.services.saveHistory(successful, this.adapter.siteId, active); }
+            try { await this.services.saveHistory(successful, this.adapter.siteId, active); void this.refresh(); }
             catch (error) { if (active()) this.services.notify(`ZIP download started, but history could not be saved: ${error instanceof Error ? error.message : String(error)}`); }
             if (!active()) return;
             for (const item of successful) this.selected.delete(item.id);

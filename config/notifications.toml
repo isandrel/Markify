@@ -49,6 +49,12 @@ min_ms  = 1000        # Minimum between batch downloads
 max_ms  = 3000        # Maximum between batch downloads
 jitter  = 0.25        # ±25% random jitter on top
 
+# Between two update checks on the Download History page: one light request each
+[delays.update_check]
+min_ms  = 1500
+max_ms  = 3000
+jitter  = 0.25
+
 [delays.api_page]
 min_ms  = 500         # Minimum between paginated API calls
 max_ms  = 1500        # Maximum between paginated API calls
