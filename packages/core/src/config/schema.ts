@@ -111,7 +111,7 @@ export const profileSchema = z.strictObject({
         order: z.enum(['time_asc', 'time_desc', 'hot_desc']).optional(), content_format: z.enum(['bbcode', 'html', 'markdown']).optional(),
         request: z.strictObject({ credentials: z.boolean().optional(), accept: text.optional() }).optional(),
         id_extraction: z.strictObject({ patterns: z.array(text) }).optional(),
-        response: z.strictObject({ success_field: path.optional(), success_value: z.union([z.number(), z.string(), z.boolean()]).optional(), data_field: path.optional(), posts_field: path.optional(), nested_posts_field: path.optional() }).optional(),
+        response: z.strictObject({ success_field: path.optional(), success_value: z.union([z.number(), z.string(), z.boolean()]).optional(), data_field: path.optional(), posts_field: path.optional(), nested_posts_field: path.optional(), /** Where a refusal says why, in the site's own words. */ message_field: path.optional() }).optional(),
         fields: z.record(z.string(), z.union([path, z.record(z.string(), path)])).optional(),
     }),
     metadata: z.strictObject({

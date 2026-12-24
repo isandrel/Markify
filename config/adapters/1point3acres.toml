@@ -177,6 +177,7 @@ content_format = "bbcode"        # Thread content is in BBCode
 success_field = "errno"          # Field name to check
 success_value = 0                # Expected value for success
 posts_field   = "posts"
+message_field = "msg"            # The site's own words when it refuses, e.g. 请先登录
 data_field    = "thread"         # Field containing the thread data
 
 # How to extract the thread ID from a URL

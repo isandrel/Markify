@@ -61,6 +61,8 @@ interface Readable { id: string; thread: Json }
 let feedCache: string[] | undefined;
 let feedBlocked: string | undefined;
 let readableCache: Readable[] | undefined;
+/** Threads the API refused without a login, with its own words. */
+const refused = new Map<string, string>();
 
 /** Feed thread ids, or why the discover page could not be opened (checked once per run). */
 async function loadFeed(markify: MarkifyBrowser): Promise<string[] | string> {
@@ -107,6 +109,7 @@ async function readableThreads(markify: MarkifyBrowser): Promise<Readable[]> {
         try { body = JSON.parse(response.text); } catch { /* reported below */ }
         statuses.push(`${id}: HTTP ${response.status}${body ? ` ${api.response.success_field}=${body[api.response.success_field]}` : ' (not JSON)'}`);
         if (response.status === 200 && body && body[api.response.success_field] === api.response.success_value) found.push({ id, thread: body[api.response.data_field] });
+        else refused.set(id, body ? String(body[api.response.message_field] ?? '') : '');
         if (found.length >= 4) break;
     }
     expect(found.length, `No feed thread readable without login. ${statuses.join('; ')}`).toBeGreaterThan(0);
@@ -239,10 +242,25 @@ test.describe('1Point3Acres live site (logged out)', () => {
             if (listed < thread[api.fields.replies]) {
                 test.info().annotations.push({ type: 'reply counter ahead of the API', description: `${id}: thread says ${thread[api.fields.replies]}, the comments API lists ${listed} (deleted or hidden posts)` });
             }
-            if (missing) test.info().annotations.push({ type: 'replies behind login', description: `${id}: ${missing} of ${thread[api.fields.replies]}` });
+            if (missing) test.info().annotations.push({ type: 'replies behind login', description: `${id}: ${missing} of ${thread[api.fields.replies]} (${text.match(/more replies are not included \((.*)\)/)?.[1]})` });
+            test.info().annotations.push({ type: 'requests', description: `${id}: ${result.requests.length} for ${exported} replies` });
+            // Text the site shows instead of content that needs a login or points.
+            const hidden = text.match(/^.*(?:登录|登陆|积分|权限|大米).{0,20}(?:可见|查看|浏览|隐藏).*$/m)?.[0];
+            if (hidden) test.info().annotations.push({ type: 'hidden without login', description: `${id}: ${hidden.slice(0, 120)}` });
             // BBCode tags Markify has no rule for yet are reported, not failed (e.g. [attach], [hide]).
             const unknown = [...new Set([...text.matchAll(/\[\/([a-z]+)\]/gi)].map(m => m[1].toLowerCase()))];
             if (unknown.length) test.info().annotations.push({ type: 'unconverted BBCode', description: `${id}: ${unknown.join(', ')}` });
         }
+    });
+
+    test('a thread that needs a login is refused with the reason, never saved empty', async ({ markify }) => {
+        await readableThreads(markify);
+        const [id, message] = [...refused][0] ?? [];
+        test.skip(!id, 'Every thread tried was readable without a login');
+        const result = await runCli(['convert', `${P3A}/home/thread/${id}`, '--strategy', 'api-only']);
+        test.info().annotations.push({ type: 'needs a login', description: `${id}: ${result.stderr.trim().split('\n').at(-1)}` });
+        expect(result.status).toBe(1);
+        expect(result.stdout).toBe('');
+        if (message) expect(result.stderr).toContain(message);
     });
 });

@@ -4,7 +4,7 @@ import type { ApiConversionContext, HttpFetcher } from '../types';
 import { getAdapterConfig, interpolate } from '../config';
 import { classifyRoute } from './routes';
 import { pageTitle } from './title';
-import { ConversionError, assertNotAborted } from '../errors';
+import { ConversionError, assertNotAborted, stopsBatch } from '../errors';
 import { record, isRecord, textField, numberField, requestOptions, request, requireOk, pageDelay, fetchHttpFetcher, type JsonRecord } from './protocol';
 import { discourseToMarkdown } from './discourse-markdown';
 import type { SiteMetadata, ThreadState } from '../types';
@@ -60,7 +60,7 @@ async function topicMetadata(topicId: string, fetcher: HttpFetcher, config: Reco
         if (typeof topic.last_posted_at === 'string') metadata.updated = topic.last_posted_at;
         return metadata;
     } catch (error) {
-        if ((error as { name?: string })?.name === 'AbortError' || (error as { code?: string })?.code === 'ABORTED') throw error;
+        if ((error as { name?: string })?.name === 'AbortError' || (error as { code?: string })?.code === 'ABORTED' || stopsBatch(error)) throw error;
         return {};
     }
 }

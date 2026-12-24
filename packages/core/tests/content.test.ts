@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
-import { applyFilenameTemplate, convert, ConversionError, createProfileAdapter, setConfig, stopsBatch } from '../src';
+import { applyFilenameTemplate, convert, ConversionError, createProfileAdapter, describeGaps, setConfig, stopsBatch } from '../src';
 import { loadConfigFromDisk } from '../src/config/disk';
 import { normalizeProfile, resolveProfiles } from '../src/config';
 import { fetchForumApiContent } from '../src/adapters/1point3acres';
@@ -261,6 +261,20 @@ describe('nested replies (楼中楼)', () => {
         expect(result).toContain('> *5 more replies are not included (login required).*');
     });
 
+    test('a refusal carries the site\'s own words, else what it usually means without a login', async () => {
+        const refuse = (status: number, text: string): HttpFetcher => ({ get: async () => ({ status, ok: status < 300, text }) });
+        await expect(fetchForumApiContent('123', refuse(401, '{"errno":-1,"msg":"请先登录"}'), acres)).rejects.toMatchObject({ code: 'ACCESS_DENIED', message: 'HTTP 401 during thread: 请先登录' });
+        await expect(fetchForumApiContent('123', refuse(200, '{"errno":7,"msg":"抱歉，您没有权限"}'), acres)).rejects.toMatchObject({ code: 'API_REJECTED', message: 'The site answered during thread: 抱歉，您没有权限' });
+        await expect(fetchForumApiContent('123', refuse(403, 'no'), acres)).rejects.toMatchObject({ code: 'ACCESS_DENIED', message: 'HTTP 403 during thread: the site refuses access, a login or more rights may be needed' });
+    });
+
+    test('what several exports lack is added up by part and reason', () => {
+        const report = (...missing: { part: string; count?: number; reason: string }[]) => ({ complete: !missing.length, posts: 0, replies: 0, pages: 1, missing });
+        const nested = (count: number) => ({ part: 'nested replies', count, reason: 'login required' });
+        expect(describeGaps([report(nested(2)), undefined, report(nested(3), { part: 'poll', reason: 'cannot convert' }), report()])).toBe('nested replies ×5 (login required), poll (cannot convert)');
+        expect(describeGaps([report()])).toBe('');
+    });
+
     test('cancellation while fetching replies still aborts the export', async () => {
         const controller = new AbortController();
         const fetcher = nestedFetcher(() => { controller.abort(); return { status: 200, body: { errno: 0, posts: [] } }; });
@@ -461,6 +475,12 @@ describe('Reddit', () => {
         const partial = await fetchRedditContent('p1', site({ '/comments/p1/_/c1.json': 500 }), reddit());
         expect(partial).toContain('> *1 more reply not included (HTTP 500 during thread).*');
         expect(partial).toContain('## Comments (151)');
+        // A rate limit ends the follow-ups: what is there is kept, the rest is noted.
+        const limited = site({ '/api/morechildren.json': 429 });
+        const early = await fetchRedditContent('p1', limited, reddit());
+        expect(limited.calls).toHaveLength(2);
+        expect(early).toContain('*150 more replies not included (HTTP 429 during comments: the site asks for fewer requests).*');
+        expect(early).toContain('> *1 more reply not included (HTTP 429 during comments: the site asks for fewer requests).*');
         await expect(fetchRedditContent('p1', site({ '/comments/p1.json': 403 }), reddit())).rejects.toMatchObject({ code: 'ACCESS_DENIED', message: 'The community is quarantined: open it on Reddit and opt in first' });
         const empty: HttpFetcher = { get: async () => ({ status: 200, ok: true, text: JSON.stringify([listing([]), listing([])]) }) };
         await expect(fetchRedditContent('p1', empty, reddit())).rejects.toMatchObject({ code: 'API_REJECTED' });

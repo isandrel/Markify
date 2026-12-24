@@ -9,6 +9,8 @@ export interface FakeSite {
     /** Exact origins served, or a URL prefix for path-addressed services such as Jina Reader. */
     origins: string[];
     respond(url: URL): FakeResponse;
+    /** What a visitor who is not logged in gets instead, where that differs. */
+    loggedOut?(url: URL): FakeResponse | undefined;
 }
 
 export function html(title: string, body: string, head = ''): string {

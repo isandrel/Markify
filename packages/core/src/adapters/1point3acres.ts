@@ -103,7 +103,7 @@ async function threadOptions(thread: JsonRecord, threadId: string, config: JsonR
     if (isBlank(readPath(thread, fields.has_options))) return '';
     try {
         const response = await request(fetcher, interpolate(api.options_endpoint, { thread_id: threadId }), options, { stage: 'options' });
-        requireOk(response, 'options');
+        requireOk(response, 'options', record(api.response, 'api.response'));
         const list = readPath(parseJson(response.text, record(api.response, 'api.response'), 'options'), fields.options);
         if (!Array.isArray(list)) throw new ConversionError('INVALID_RESPONSE', `Expected array at ${fields.options}`, { stage: 'options' });
         const names = Array.isArray(config.options) ? config.options.filter(isRecord) : [];
@@ -133,7 +133,7 @@ export async function fetchForumThreadState(threadId: string, fetcher: HttpFetch
     const fields = record(api.fields, 'api.fields');
     const responseConfig = record(api.response, 'api.response');
     const response = await request(fetcher, interpolate(textField(api.thread_endpoint, 'api.thread_endpoint'), { thread_id: threadId }), requestOptions(config, context), { stage: 'thread' });
-    requireOk(response, 'thread');
+    requireOk(response, 'thread', responseConfig);
     const dataPath = textField(responseConfig.data_field, 'api.response.data_field');
     const thread = record(readPath(parseJson(response.text, responseConfig, 'thread'), dataPath), dataPath);
     return {
@@ -162,7 +162,7 @@ export async function fetchForumApiContent(
     const progress = onProgress ?? context.onProgress;
     const endpoint = textField(api.thread_endpoint, 'api.thread_endpoint');
     const response = await request(fetcher, interpolate(endpoint, { thread_id: threadId }), options, { stage: 'thread' });
-    requireOk(response, 'thread');
+    requireOk(response, 'thread', responseConfig);
     const parsed = parseJson(response.text, responseConfig, 'thread');
     const dataPath = textField(responseConfig.data_field, 'api.response.data_field');
     const thread = record(readPath(parsed, dataPath), dataPath);
@@ -215,7 +215,7 @@ export async function fetchForumApiContent(
                 thread_id: threadId, page_size: pageSize, order: String(api.order), page,
             });
             const postsResponse = await request(fetcher, url, options, { stage: 'comments', page });
-            requireOk(postsResponse, 'comments');
+            requireOk(postsResponse, 'comments', responseConfig);
             const pageData = parseJson(postsResponse.text, responseConfig, 'comments');
             const posts = readPath(pageData, postsPath);
             if (!Array.isArray(posts)) throw new ConversionError('INVALID_RESPONSE', `Expected array at ${postsPath}`, { stage: 'comments', page });
@@ -356,11 +356,7 @@ async function collectReplies(post: JsonRecord, context: ReplyContext): Promise<
                 const response = await request(context.fetcher, url, context.options, { stage: 'replies', page });
                 if (response.status === 401 || response.status === 403) throw new ConversionError('ACCESS_DENIED', 'login required', { stage: 'replies', status: response.status });
                 if (!response.ok) throw new ConversionError('HTTP_ERROR', `HTTP ${response.status}`, { stage: 'replies', status: response.status });
-                let message: unknown;
-                try { message = readPath(JSON.parse(response.text), 'msg'); } catch { /* parseJson reports it */ }
-                let pageData: JsonRecord;
-                try { pageData = parseJson(response.text, context.responseConfig, 'replies'); }
-                catch (error) { throw new ConversionError('API_REJECTED', typeof message === 'string' && message ? message : (error as Error).message); }
+                const pageData = parseJson(response.text, context.responseConfig, 'replies');
                 const items = readPath(pageData, postsPath);
                 if (!Array.isArray(items)) throw new ConversionError('INVALID_RESPONSE', `Expected array at ${postsPath}`);
                 let added = 0;

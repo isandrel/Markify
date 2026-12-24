@@ -114,6 +114,9 @@ test$.describe('markify MCP server (stdio)', () => {
         expect(result).toContain('## 1. Visa timeline 2026.md');
         expect(result).toContain('## 2. Error: https://www.1point3acres.com/home/thread/1003');
         expect(result).toContain('HTTP 403 during thread');
+
+        const paused = (await mcp.call('batch_convert', { urls: [`${P3A}/home/thread/1024`, `${P3A}/home/thread/1002`] })).content[0].text;
+        expect(paused).toContain('Not asked for: www.1point3acres.com asked to stop earlier in this call');
     });
 
     test$('invalid arguments are rejected by the tool schema', async ({ mcp }) => {

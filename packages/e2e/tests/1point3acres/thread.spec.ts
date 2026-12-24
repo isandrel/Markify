@@ -63,7 +63,7 @@ test.describe('single thread export', () => {
         // Privileged GM requests that carry the logged-in session (not anonymous).
         expect(api.every(r => r.via === 'gm' && r.anonymous === false)).toBe(true);
 
-        expect((await markify.lastNotification('Downloaded as')).text).toBe('Downloaded as Offer 比较- Google vs Meta.md');
+        expect((await markify.lastNotification('Downloaded as')).text).toBe('Downloaded as Offer 比较- Google vs Meta.md Not included: attachments ×1 (the API gives no address for them)');
         await expect(page.locator('#markify-download-btn')).toHaveText('📥 Download');
         expect(markify.store.get('markify_stats')).toBe(1);
         await expect.poll(() => markify.store.get('markify_download_history')).toMatchObject({
@@ -114,14 +114,18 @@ test.describe('single thread export', () => {
     });
 
     test('nested replies the API keeps behind login are noted, never silently dropped', async ({ markify, page }) => {
-        markify.intercept(`${P3A_API}/api/posts/`, () => ({ status: 401, contentType: 'application/json', body: JSON.stringify({ errno: -1, msg: '请先登录' }) }));
+        markify.loggedOut = true;
         await markify.open(`${P3A}/home/thread/1001`);
         const { text } = await markify.download(() => page.locator('#markify-download-btn').click());
         // 25 top-level + 3 previewed nested replies; the other 2 are reported where they belong.
         expect(text).toContain('## Comments (28)');
         expect(text).toContain('> Nested reply 2 to 1001002\n\n> *2 more replies are not included (login required).*');
         expect(text).not.toContain('Nested reply 3 to 1001002');
-        await markify.lastNotification('Downloaded as');
+        // The message says so too: nobody has to search the file for gaps.
+        expect((await markify.lastNotification('Downloaded as')).text).toContain('Not included: nested replies ×2 (login required)');
+        await expect(page.locator('#markify-download-btn')).toHaveText('📥 Download');
+        await page.locator('#markify-copy-btn').click();
+        expect((await markify.lastNotification('Copied to clipboard!')).text).toContain('nested replies ×2 (login required)');
     });
 
     test('a page of exactly 20 replies needs the empty terminal page', async ({ markify, page }) => {
@@ -139,6 +143,7 @@ test.describe('single thread export', () => {
         expect(text.match(/Reply number \d+ with/g)).toHaveLength(22);
     });
 
+    const reasons: Record<string, string> = { '1014': 'HTTP 401 during thread: 请先登录', '1003': 'HTTP 403 during thread: denied', '1011': 'The site answered during thread: 帖子不存在或已被删除' };
     const failures: [string, string, (markify: MarkifyBrowser) => void][] = [
         ['HTTP 403 (no access)', '1003', () => undefined],
         ['HTTP 401 (logged out)', '1014', () => undefined],
@@ -160,7 +165,7 @@ test.describe('single thread export', () => {
             let downloads = 0;
             page.on('download', () => downloads++);
             await page.locator('#markify-download-btn').click();
-            await markify.lastNotification('Failed to convert page');
+            expect((await markify.lastNotification('Failed to convert page')).text).toContain(reasons[id] ?? 'Failed to convert page: ');
             await expect(page.locator('#markify-download-btn')).toHaveText('📥 Download');
             expect(downloads).toBe(0);
             await expectNoExport(markify);

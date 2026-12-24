@@ -60,6 +60,7 @@ export type { ListedThread, WatchConfig, WatchHit } from './adapters/watch';
 export { classifyRoute, classifyRegistryRoute } from './adapters/routes';
 export type { SiteAdapter } from './adapters/base';
 export { ConversionError, stopsBatch } from './errors';
+export { describeGaps } from './report';
 export { updateSnapshot, snapshotSource } from './snapshot';
 export type { SnapshotChanges, SnapshotRules, SnapshotTexts } from './snapshot';
 

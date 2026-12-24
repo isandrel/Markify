@@ -239,12 +239,14 @@ export function p3aPost(threadId: string, index: number) {
     };
 }
 
+const LOGIN_FIRST = '请先登录';
+
 function api(url: URL): FakeResponse {
     let match: RegExpMatchArray | null;
     if ((match = url.pathname.match(/^\/api\/v3\/home-threads\/(\d+)$/))) {
         const data = p3aThread(match[1]);
         if (!data) return json({ errno: 404, msg: 'not found' }, 404);
-        if (data.status) return json({ errno: data.status, msg: 'denied' }, data.status);
+        if (data.status) return json({ errno: data.status, msg: data.status === 401 ? LOGIN_FIRST : 'denied' }, data.status);
         if (data.malformed) return { status: 200, body: '{"errno":0,"thread":', contentType: 'application/json' };
         const thread: Record<string, unknown> = {
             subject: data.subject, author: data.author, message_bbcode: data.bbcode,
@@ -254,7 +256,7 @@ function api(url: URL): FakeResponse {
         };
         if (data.form) thread.sortid = 311;
         if (data.missingSubject) delete thread.subject;
-        return json({ errno: data.errno ?? 0, thread });
+        return json({ errno: data.errno ?? 0, ...(data.errno ? { msg: '帖子不存在或已被删除' } : {}), thread });
     }
     if ((match = url.pathname.match(/^\/api\/threads\/(\d+)\/options$/))) return json({ errno: 0, options: p3aThread(match[1])?.form ?? [] });
     if ((match = url.pathname.match(/^\/api\/threads\/(\d+)\/nested-posts$/))) {
@@ -265,7 +267,7 @@ function api(url: URL): FakeResponse {
         const count = Math.max(0, Math.min(size, (data?.posts ?? data?.replies ?? 0) - start));
         return json({ errno: 0, posts: Array.from({ length: count }, (_, i) => p3aPost(match![1], start + i + 1)) });
     }
-    // Full nested replies of one post (the live API wants a logged-in session here).
+    // Full nested replies of one post (for logged-in visitors, see `loggedOut`).
     if ((match = url.pathname.match(/^\/api\/posts\/(\d+)\/nested-posts$/))) {
         const pid = Number(match[1]);
         const count = Number(String(pid).slice(0, 4)) === 1001 ? NESTED[pid % 1000] ?? 0 : 0;
@@ -279,4 +281,5 @@ function api(url: URL): FakeResponse {
 export const onePoint3Acres: FakeSite = {
     origins: [P3A, P3A_INSTANT, P3A_API],
     respond: url => url.origin === P3A_API ? api(url) : url.origin === P3A_INSTANT ? instant(url) : site(url),
+    loggedOut: url => url.origin === P3A_API && /^\/api\/posts\/\d+\/nested-posts$/.test(url.pathname) ? json({ errno: -1, msg: LOGIN_FIRST }, 401) : undefined,
 };

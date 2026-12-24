@@ -36,6 +36,7 @@ Each `config/adapters/*.toml` file is a validated profile. It declares:
 - endpoint templates, field paths, response checks, pagination, and delays;
 - runtime polling/debounce/timeout values, the pause between two threads of a batch, and export filename templates;
 - the User-Agent of the CLI and MCP server (`[http] user_agent` in `config/notifications.toml`). It names Markify; keep it honest, and let a site that refuses it be reported as such;
+- `api.response.message_field`, where the site says in its own words why it refuses (请先登录). Failures show it to the user; without it they say that a login may be needed;
 - `http.challenge_markers`, texts of the site's human-check page. Meeting one, or HTTP 429, ends the export with `CHALLENGE` or `RATE_LIMITED`, and `stopsBatch()` ends any batch.
 
 A `forum-json` profile can also map, all optional:

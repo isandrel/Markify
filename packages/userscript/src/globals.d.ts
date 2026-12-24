@@ -44,6 +44,7 @@ interface NotificationConfig {
         downloading: string;
         processing: string;
         conversion_failed: string;
+        export_gaps: string;
         download_failed: string;
         no_files: string;
         batch_partial: string;

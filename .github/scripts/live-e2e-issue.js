@@ -74,6 +74,9 @@ module.exports = async ({ github, context, core, outcome, reportPath }) => {
         await github.rest.issues.update({ ...context.repo, issue_number: existing.number, state: 'closed', state_reason: 'completed' });
     }
 
+    // Also in the log, which is readable where the summary page is not.
+    for (const note of notes) core.info(note);
+
     await core.summary
         .addHeading(failed ? 'Live checks failed' : 'Live checks passed', 3)
         .addRaw(failures.join('\n'))

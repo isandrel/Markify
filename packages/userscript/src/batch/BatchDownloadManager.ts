@@ -27,6 +27,8 @@ export interface BatchServices {
     document: Document;
     history: () => Promise<readonly HistoryRecord[]>;
     saveHistory: (items: readonly BatchItem[], site: string, active: () => boolean) => Promise<void>;
+    /** Text to add to the final message about the items that were saved, e.g. what they lack. */
+    note: (items: readonly BatchItem[]) => string;
     zip: (files: BatchFile[]) => Promise<Blob>;
     download: (blob: Blob, filename: string) => void;
     delay: (signal: AbortSignal) => Promise<void>;
@@ -76,6 +78,7 @@ export class BatchDownloadManager {
             document: doc,
             history: getDownloadHistory,
             saveHistory: (items, site, active) => markManyAsDownloaded(items, site, 'batch', active),
+            note: () => '',
             zip: files => downloadZip(files).blob(),
             download: (blob, filename) => initiateDownload(blob, filename, doc),
             delay: async () => undefined,
@@ -302,7 +305,7 @@ export class BatchDownloadManager {
             catch (error) { if (active()) this.services.notify(`ZIP download started, but history could not be saved: ${error instanceof Error ? error.message : String(error)}`); }
             if (!active()) return;
             for (const item of successful) this.selected.delete(item.id);
-            this.services.notify(`Download started for ${successful.length}/${items.length} items.${failures.length ? ` ${failures.length} failed and remain selected. ${failures.join('; ')}` : ''}`);
+            this.services.notify(`Download started for ${successful.length}/${items.length} items.${failures.length ? ` ${failures.length} failed and remain selected. ${failures.join('; ')}` : ''}${this.services.note(successful)}`);
         } catch (error) { this.report(error); }
         finally { this.running = false; if (active()) this.updateControls(); }
     }

@@ -7,7 +7,7 @@
  */
 import type { ApiConversionContext, HttpFetcher, SiteMetadata, ThreadState } from '../types';
 import { interpolate } from '../config';
-import { ConversionError, assertNotAborted } from '../errors';
+import { ConversionError, assertNotAborted, stopsBatch } from '../errors';
 import { renderTemplate } from '../markdown';
 import { record, isRecord, textField, dateField, requestOptions, request, requireOk, pageDelay, type JsonRecord } from './protocol';
 
@@ -221,6 +221,8 @@ export async function fetchRedditContent(threadId: string, fetcher: HttpFetcher,
         } catch (error) {
             if (error instanceof ConversionError && error.code === 'ABORTED') throw error;
             stub.reason = error instanceof Error ? error.message : String(error);
+            // The site asked for a pause: keep what is there and ask for nothing more.
+            if (stopsBatch(error)) { for (const entry of stubs(tree)) entry.stub.reason = stub.reason; break; }
         }
     }
     assertNotAborted(context.signal);

@@ -128,6 +128,8 @@ export class MarkifyBrowser {
     readonly requests: RecordedRequest[] = [];
     readonly pageErrors: string[] = [];
     readonly abortedRequests: string[] = [];
+    /** Fixture sites answer as they do without a login. */
+    loggedOut = false;
     private readonly overrides: { match: (url: string) => boolean; handler: Override }[] = [];
     private readonly connects: string[];
     private userAgent = '';
@@ -184,7 +186,7 @@ export class MarkifyBrowser {
     private async resolve(url: string, headers: Record<string, string> = {}): Promise<FakeResponse | 'hang' | null> {
         const override = [...this.overrides].reverse().find(entry => entry.match(url));
         if (override) return override.handler(url);
-        return this.network === 'live' ? this.liveFetch(url, headers) : respond(url);
+        return this.network === 'live' ? this.liveFetch(url, headers) : respond(url, this.loggedOut);
     }
 
     /** Real request from the test process, paced so a run stays gentle on the site. */
