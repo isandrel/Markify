@@ -137,6 +137,7 @@ export class MarkifyBrowser {
     private readonly connects: string[];
     private userAgent = '';
     private lastLiveRequest = 0;
+    private onNotify?: (notification: Notification) => void;
 
     constructor(readonly context: BrowserContext, readonly page: Page, readonly network: NetworkMode = 'fixtures') {
         this.connects = readMetadata(readFileSync(userscriptPath, 'utf8')).connects;
@@ -149,7 +150,7 @@ export class MarkifyBrowser {
                 case 'set': this.store.set(payload.key, structuredClone(payload.value)); return undefined;
                 case 'delete': this.store.delete(payload); return undefined;
                 case 'list': return [...this.store.keys()];
-                case 'notify': this.notifications.push(payload); return undefined;
+                case 'notify': this.notifications.push(payload); this.onNotify?.(payload); return undefined;
                 case 'clipboard': this.clipboard.push(payload.text); return undefined;
                 case 'openInTab': return undefined;
                 case 'xhr': {
@@ -257,8 +258,10 @@ export class MarkifyBrowser {
             await this.page.waitForFunction(pattern => !new RegExp(pattern, 'i').test(document.title), CHALLENGE.source, { timeout: 20_000 }).catch(() => undefined);
             await this.page.waitForLoadState('domcontentloaded');
             const title = await this.page.title();
-            if (CHALLENGE.test(title) || (!(await this.page.evaluate(() => (window as any).__markifyInjected)) && response && response.status() >= 400)) {
-                return `${BLOCKED}: ${url} answered HTTP ${response?.status()} with title "${title}" (bot protection or outage, not a Markify failure)`;
+            // Of the page now open: a cleared challenge has loaded the real one meanwhile.
+            const status = await this.page.evaluate(() => (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.responseStatus) || response?.status() || 0;
+            if (CHALLENGE.test(title) || status >= 400) {
+                return `${BLOCKED}: ${url} answered HTTP ${status} with title "${title}" (bot protection or outage, not a Markify failure)`;
             }
         }
         await this.ready();
@@ -278,8 +281,12 @@ export class MarkifyBrowser {
         }, name);
     }
 
+    /** The file a click saves. An export that fails instead rejects with Markify's own message. */
     async download(trigger: () => Promise<unknown>): Promise<{ name: string; text: string; download: Download }> {
-        const [download] = await Promise.all([this.page.waitForEvent('download'), trigger()]);
+        const failure = new Promise<never>((_, reject) => {
+            this.onNotify = ({ text }) => { if (text.startsWith('Failed to convert page')) reject(new Error(text)); };
+        });
+        const [download] = await Promise.race([Promise.all([this.page.waitForEvent('download'), trigger()]), failure]).finally(() => { this.onNotify = undefined; });
         const text = readFileSync((await download.path())!, 'utf8');
         return { name: download.suggestedFilename(), text, download };
     }

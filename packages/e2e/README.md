@@ -34,7 +34,7 @@ The Discourse suite covers raw-page joining, Discourse-only syntax (uploads, quo
 
 ## Real-site checks
 
-`.github/workflows/live-e2e.yml` runs the `live` project every Monday and when started by hand. It uses public content only.
+`.github/workflows/live-e2e.yml` runs the `live` project every Monday and when started by hand (**site** limits it to one site, for fewer requests). It uses public content only.
 
 - **1Point3Acres:**
   - the thread and comments API against the profile's field mapping;
