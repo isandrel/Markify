@@ -106,12 +106,14 @@ export const profileSchema = z.strictObject({
         options_endpoint: endpoint.optional(),
         /** forum-json: BBCode tags the forum has. Any other [bracketed] text is the author's own and is kept as written. */
         bbcode_tags: z.array(text).optional(),
+        /** forum-json: a line the site shows in place of content the reader may not see. */
+        hidden_pattern: pattern.optional(),
         max_pages: z.number().int().min(1).max(1000).default(100), page_size: z.number().int().min(1).max(1000).default(20),
         page_delay: z.strictObject({ min_ms: z.number().min(0).max(60000).default(100), max_ms: z.number().min(0).max(60000).default(100), jitter: z.number().min(0).max(1).default(0) }).optional(),
         order: z.enum(['time_asc', 'time_desc', 'hot_desc']).optional(), content_format: z.enum(['bbcode', 'html', 'markdown']).optional(),
         request: z.strictObject({ credentials: z.boolean().optional(), accept: text.optional() }).optional(),
         id_extraction: z.strictObject({ patterns: z.array(text) }).optional(),
-        response: z.strictObject({ success_field: path.optional(), success_value: z.union([z.number(), z.string(), z.boolean()]).optional(), data_field: path.optional(), posts_field: path.optional(), nested_posts_field: path.optional() }).optional(),
+        response: z.strictObject({ success_field: path.optional(), success_value: z.union([z.number(), z.string(), z.boolean()]).optional(), data_field: path.optional(), posts_field: path.optional(), nested_posts_field: path.optional(), /** Where a refusal says why, in the site's own words. */ message_field: path.optional() }).optional(),
         fields: z.record(z.string(), z.union([path, z.record(z.string(), path)])).optional(),
     }),
     metadata: z.strictObject({

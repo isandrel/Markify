@@ -101,6 +101,18 @@ test.describe('batch download', () => {
         await expect(page.locator('.markify-checkbox-wrapper:has(span[title="Already downloaded"]) input')).toHaveCount(3);
     });
 
+    test('logged out: public threads are saved, the message counts what is missing and says which thread needs a login', async ({ markify, page }) => {
+        markify.loggedOut = true;
+        await markify.open(`${P3A}/home/forum/145?ids=1001,1002,1014`);
+        await page.locator('#markify-select-all').check();
+        const zip = await markify.downloadZip(() => page.locator('#markify-batch-panel button').click());
+        expect(Object.keys(zip.files).sort()).toEqual(['1001 - Offer 比较- Google vs Meta.md', '1002 - Visa timeline 2026.md']);
+        expect(zip.files['1001 - Offer 比较- Google vs Meta.md']).toContain('> *2 more replies are not included (login required).*');
+        const notice = await markify.lastNotification('Download started for 2/3 items');
+        expect(notice.text).toContain('Login required: HTTP 401 during thread: 请先登录');
+        expect(notice.text).toContain('Not included: nested replies ×2 (login required)');
+    });
+
     test('when every item fails there is no ZIP, no history and a clear message', async ({ markify, page }) => {
         await markify.open(`${P3A}/home/forum/145?ids=1003,1014`);
         let downloads = 0;

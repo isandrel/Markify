@@ -12,8 +12,8 @@
  * Run `markify <command> -h` for command-specific help.
  */
 
-import { convert, listAdapters, hasSiteApi, getConfig, setConfig, routeLogsToStderr } from '@markify/core';
-import type { ConvertStrategy, MinimalDocument } from '@markify/core';
+import { convert, describeGaps, listAdapters, hasSiteApi, getConfig, setConfig, routeLogsToStderr, stopsBatch } from '@markify/core';
+import type { ConvertResult, ConvertStrategy, ExportReport, MinimalDocument } from '@markify/core';
 import { fetchPage, pauseBetweenRequests, toolFetcher } from '@markify/core/utils/http';
 import { loadConfigFromDisk } from '@markify/core/config/disk';
 import { fileThreads } from './file';
@@ -42,6 +42,12 @@ async function loadPage(url: string): Promise<{ document?: MinimalDocument; page
     }
     const { parseHTML } = await import('linkedom');
     return { document: parseHTML(html).document as unknown as MinimalDocument };
+}
+
+/** Says what the site did not give, e.g. replies it shows only after a login. */
+function reportGaps(result: ConvertResult): void {
+    const gaps = describeGaps([result.metadata.report as ExportReport | undefined]);
+    if (gaps) stderr(yellow(`! Not included: ${gaps}`));
 }
 
 function hasFlag(args: string[], ...flags: string[]): boolean {
@@ -185,6 +191,7 @@ async function runConvert(args: string[]): Promise<void> {
 
     stderr(`${bold('Adapter:')}    ${result.adapter}`);
     stderr(`${bold('Filename:')}   ${result.filename}.md`);
+    reportGaps(result);
 
     if (outputFile) {
         await Bun.write(outputFile, result.markdown);
@@ -264,10 +271,19 @@ async function runBatch(args: string[]): Promise<void> {
 
     let success = 0;
     let failed = 0;
+    /** Sites that asked for a pause or a human check: not asked again in this run. */
+    const paused = new Set<string>();
 
     for (let i = 0; i < urls.length; i++) {
         const url = urls[i];
         stderr(`\n${dim(`[${i + 1}/${urls.length}]`)} ${cyan(url)}`);
+
+        const host = URL.canParse(url) ? new URL(url).host : '';
+        if (paused.has(host)) {
+            stderr(`  ${yellow('✗')} Not asked for: ${host} asked to stop earlier in this run`);
+            failed++;
+            continue;
+        }
 
         try {
             const page = strategy === 'api-only' ? {} : await loadPage(url);
@@ -285,10 +301,12 @@ async function runBatch(args: string[]): Promise<void> {
             const filepath = path.join(outputDir, filename);
             fs.writeFileSync(filepath, result.markdown, 'utf-8');
             stderr(`  ${green('✓')} ${filename} ${dim(`(${result.adapter})`)}`);
+            reportGaps(result);
             success++;
         } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
             stderr(`  ${yellow('✗')} Failed: ${message}`);
+            if (stopsBatch(error)) paused.add(host);
             failed++;
         }
 

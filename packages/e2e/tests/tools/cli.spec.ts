@@ -3,9 +3,7 @@ import { join } from 'node:path';
 import { test, expect } from '@playwright/test';
 import { blogArticle, BLOG, JINA, LINUXDO, P3A, P3A_API, P3A_INSTANT, USCF, V2EX } from '../../fixtures';
 import { runCli, serve, tempDir } from '../../support/processes';
-import { version } from '../../support/harness';
-
-const UA = `Markify/${version} (+https://github.com/isandrel/Markify)`;
+import { toolUserAgent as UA, version } from '../../support/harness';
 
 test.describe('markify CLI', () => {
     test('version, help and unknown commands', async () => {
@@ -200,6 +198,30 @@ test.describe('markify CLI', () => {
         expect(updated).toContain('No longer on the site');
         expect(updated).toContain('Removed advice.');
         expect(readFileSync(first.note, 'utf8')).toBe('A note of my own.');
+    });
+
+    test('logged out: what needs a login is named, and a saved note keeps the replies it already has', async () => {
+        const [exports, vault] = [join(tempDir(), 'exports'), join(tempDir(), 'vault')];
+        const url = `${P3A}/home/thread/1001`;
+        const file = async () => JSON.parse((await runCli(['file', exports, '--into', vault, '--json'])).stdout) as { status: string; note: string; changes?: Record<string, unknown> }[];
+        expect((await runCli(['batch', url, '-d', exports])).stderr).not.toContain('login required');
+        const [{ note }] = await file();
+
+        const env = { MARKIFY_E2E_LOGGED_OUT: '1' };
+        const result = await runCli(['batch', url, `${P3A}/home/thread/1014`, '-d', exports], { env });
+        expect(result.stderr).toContain('! Not included: nested replies ×2 (login required)');
+        expect(result.stderr).toContain('Failed: HTTP 401 during thread: 请先登录');
+        expect((await file())[0].changes).toMatchObject({ added: [], edited: [], removed: [], unconfirmed: ['10010023', '10010024'] });
+        expect(readFileSync(note, 'utf8')).toContain('> Nested reply 4 to 1001002');
+        expect(readFileSync(note, 'utf8')).not.toContain('No longer on the site');
+    });
+
+    test('batch asks a site that wants a pause for nothing more, and goes on with other sites', async () => {
+        const dir = join(tempDir(), 'out');
+        const result = await runCli(['batch', `${P3A}/home/thread/1024`, `${P3A}/home/thread/1002`, `${USCF}/t/slug/2002`, '-d', dir]);
+        expect(readdirSync(dir)).toEqual(['Chase 5-24 rule.md']);
+        expect(result.stderr).toContain('Not asked for: www.1point3acres.com asked to stop earlier in this run');
+        expect(result.requests.some(r => r.url.includes('1002'))).toBe(false);
     });
 
     test('batch writes one file per URL and reports failures', async () => {

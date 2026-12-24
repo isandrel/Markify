@@ -103,7 +103,7 @@ async function threadOptions(thread: JsonRecord, threadId: string, config: JsonR
     if (isBlank(readPath(thread, fields.has_options))) return '';
     try {
         const response = await request(fetcher, interpolate(api.options_endpoint, { thread_id: threadId }), options, { stage: 'options' });
-        requireOk(response, 'options');
+        requireOk(response, 'options', record(api.response, 'api.response'));
         const list = readPath(parseJson(response.text, record(api.response, 'api.response'), 'options'), fields.options);
         if (!Array.isArray(list)) throw new ConversionError('INVALID_RESPONSE', `Expected array at ${fields.options}`, { stage: 'options' });
         const names = Array.isArray(config.options) ? config.options.filter(isRecord) : [];
@@ -133,7 +133,7 @@ export async function fetchForumThreadState(threadId: string, fetcher: HttpFetch
     const fields = record(api.fields, 'api.fields');
     const responseConfig = record(api.response, 'api.response');
     const response = await request(fetcher, interpolate(textField(api.thread_endpoint, 'api.thread_endpoint'), { thread_id: threadId }), requestOptions(config, context), { stage: 'thread' });
-    requireOk(response, 'thread');
+    requireOk(response, 'thread', responseConfig);
     const dataPath = textField(responseConfig.data_field, 'api.response.data_field');
     const thread = record(readPath(parseJson(response.text, responseConfig, 'thread'), dataPath), dataPath);
     return {
@@ -163,7 +163,7 @@ export async function fetchForumApiContent(
     const progress = onProgress ?? context.onProgress;
     const endpoint = textField(api.thread_endpoint, 'api.thread_endpoint');
     const response = await request(fetcher, interpolate(endpoint, { thread_id: threadId }), options, { stage: 'thread' });
-    requireOk(response, 'thread');
+    requireOk(response, 'thread', responseConfig);
     const parsed = parseJson(response.text, responseConfig, 'thread');
     const dataPath = textField(responseConfig.data_field, 'api.response.data_field');
     const thread = record(readPath(parsed, dataPath), dataPath);
@@ -186,10 +186,13 @@ export async function fetchForumApiContent(
     const ratingTemplate = blockTemplate(config, 'rating');
     const missing: ExportReport['missing'] = [];
     let lostAttachments = 0;
+    const hiddenLine = typeof api.hidden_pattern === 'string' ? new RegExp(api.hidden_pattern, 'gm') : undefined;
+    let hidden = 0;
     /** A body as Markdown, followed by the ratings it got. */
     const body = (item: JsonRecord, text: string, mapping: JsonRecord): string => {
         const files = attachmentsOf(item, mapping, fields);
         lostAttachments += unresolvedAttachments(text, files);
+        if (hiddenLine) hidden += [...text.matchAll(hiddenLine)].length;
         const ratings = ratingsOf(item, fields, ratingTemplate);
         return bodyToMarkdown(text, format, files, bbcodeTags) + (ratings ? `\n\n${ratings}` : '');
     };
@@ -216,7 +219,7 @@ export async function fetchForumApiContent(
                 thread_id: threadId, page_size: pageSize, order: String(api.order), page,
             });
             const postsResponse = await request(fetcher, url, options, { stage: 'comments', page });
-            requireOk(postsResponse, 'comments');
+            requireOk(postsResponse, 'comments', responseConfig);
             const pageData = parseJson(postsResponse.text, responseConfig, 'comments');
             const posts = readPath(pageData, postsPath);
             if (!Array.isArray(posts)) throw new ConversionError('INVALID_RESPONSE', `Expected array at ${postsPath}`, { stage: 'comments', page });
@@ -299,6 +302,7 @@ export async function fetchForumApiContent(
         ...values, frontmatter, content: threadForm ? `${threadForm}\n\n${delimiter}\n\n${main}` : main, comments, delimiter, date: postedAt,
     });
     if (missingTotal) missing.push({ part: 'nested replies', count: missingTotal, reason: missingReason ?? 'not returned by the API' });
+    if (hidden) missing.push({ part: 'hidden content', count: hidden, reason: 'the site shows a notice instead, a login or more points may open it' });
     if (lostAttachments) missing.push({ part: 'attachments', count: lostAttachments, reason: 'the API gives no address for them' });
     const report: ExportReport = { complete: !missing.length, posts: allPosts.length, replies: exported - allPosts.length, pages: pageCount, missing };
     context.onMetadata?.({
@@ -356,11 +360,7 @@ async function collectReplies(post: JsonRecord, context: ReplyContext): Promise<
                 const response = await request(context.fetcher, url, context.options, { stage: 'replies', page });
                 if (response.status === 401 || response.status === 403) throw new ConversionError('ACCESS_DENIED', 'login required', { stage: 'replies', status: response.status });
                 if (!response.ok) throw new ConversionError('HTTP_ERROR', `HTTP ${response.status}`, { stage: 'replies', status: response.status });
-                let message: unknown;
-                try { message = readPath(JSON.parse(response.text), 'msg'); } catch { /* parseJson reports it */ }
-                let pageData: JsonRecord;
-                try { pageData = parseJson(response.text, context.responseConfig, 'replies'); }
-                catch (error) { throw new ConversionError('API_REJECTED', typeof message === 'string' && message ? message : (error as Error).message); }
+                const pageData = parseJson(response.text, context.responseConfig, 'replies');
                 const items = readPath(pageData, postsPath);
                 if (!Array.isArray(items)) throw new ConversionError('INVALID_RESPONSE', `Expected array at ${postsPath}`);
                 let added = 0;

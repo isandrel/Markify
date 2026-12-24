@@ -71,7 +71,7 @@ test.describe('v2ex: topic page', () => {
         let downloads = 0;
         page.on('download', () => downloads++);
         await page.locator('#markify-download-btn').click();
-        await markify.lastNotification('Failed to convert page');
+        await markify.lastNotification('Failed to convert page: Topic not found, or it needs a login to view');
         expect(downloads).toBe(0);
         expect(markify.store.get(HISTORY)).toBeUndefined();
     });

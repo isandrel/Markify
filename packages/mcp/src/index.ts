@@ -23,8 +23,8 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { convert, listAdapters, hasSiteApi, getConfig, setConfig, routeLogsToStderr } from '@markify/core';
-import type { MinimalDocument } from '@markify/core';
+import { convert, describeGaps, listAdapters, hasSiteApi, getConfig, setConfig, routeLogsToStderr, stopsBatch } from '@markify/core';
+import type { ConvertResult, ExportReport, MinimalDocument } from '@markify/core';
 import { fetchPage, pauseBetweenRequests, toolFetcher } from '@markify/core/utils/http';
 import { loadConfigFromDisk } from '@markify/core/config/disk';
 import type { AdapterConfig } from '@markify/core';
@@ -53,6 +53,9 @@ async function loadPage(url: string): Promise<{ document?: MinimalDocument; page
     const { parseHTML } = await import('linkedom');
     return { document: parseHTML(html).document as unknown as MinimalDocument };
 }
+
+/** What the site did not give (e.g. replies it shows only after a login), or '' for a complete export. */
+const gapsOf = (result: ConvertResult): string => describeGaps([result.metadata.report as ExportReport | undefined]);
 
 // ─── Tool: convert_url ──────────────────────────────────────────────
 
@@ -112,6 +115,7 @@ server.tool(
                 `| Strategy | ${strategy} |`,
                 `| Source | ${hasApi ? 'Site API (dedicated)' : strategy === 'dom-only' ? 'DOM parsing' : 'Jina Reader'} |`,
                 `| Filename | \`${result.filename}.md\` |`,
+                ...(gapsOf(result) ? [`| Not included | ${gapsOf(result)} |`] : []),
             ].join('\n');
 
             return {
@@ -199,9 +203,16 @@ server.tool(
     },
     async ({ urls, include_frontmatter }) => {
         const results: string[] = [];
+        /** Sites that asked for a pause or a human check: not asked again in this call. */
+        const paused = new Set<string>();
 
         for (let i = 0; i < urls.length; i++) {
             const url = urls[i];
+            const { host } = new URL(url);
+            if (paused.has(host)) {
+                results.push(`## ${i + 1}. Error: ${url}\nNot asked for: ${host} asked to stop earlier in this call\n\n---\n`);
+                continue;
+            }
             try {
                 const page = await loadPage(url).catch((error: Error) => ({ pageRefusal: error }));
 
@@ -217,12 +228,13 @@ server.tool(
                 const source = hasSiteApi(url) ? 'Site API' : 'Jina Reader';
                 results.push(
                     `## ${i + 1}. ${result.filename}.md\n` +
-                    `**Adapter:** ${result.adapter} | **Source:** ${source}\n\n` +
+                    `**Adapter:** ${result.adapter} | **Source:** ${source}${gapsOf(result) ? ` | **Not included:** ${gapsOf(result)}` : ''}\n\n` +
                     `${result.markdown}\n\n---\n`
                 );
             } catch (error) {
                 const message = error instanceof Error ? error.message : String(error);
                 results.push(`## ${i + 1}. Error: ${url}\n${message}\n\n---\n`);
+                if (stopsBatch(error)) paused.add(host);
             }
 
             // Pause between requests (skip after last)

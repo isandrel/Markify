@@ -8,13 +8,16 @@ settings_reset    = "Settings reset to defaults"
 settings_saved    = "Settings saved successfully!"
 stats_reset       = "Stats reset successfully"
 
+# Added to a success message when the site did not give everything, e.g. without a login
+export_gaps = "Not included: {gaps}"
+
 # Progress messages
 api_fetching = "Fetching forum content via API..."
 downloading  = "Downloading {current}/{total}..."
 processing   = "Processing {item}..."
 
 # Error messages
-conversion_failed = "Failed to convert page. Check console for details."
+conversion_failed = "Failed to convert page: {reason}"
 download_failed   = "Failed to create ZIP: {error}"
 no_files          = "No files were successfully downloaded"
 

@@ -29,7 +29,7 @@ test.describe('reddit live site (logged out)', () => {
     async function discover(markify: MarkifyBrowser): Promise<Post[]> {
         if (discovered) return discovered;
         const url = `${REDDIT}/r/${SUBREDDIT}/hot.json?limit=15&raw_json=1`;
-        const response = markify.network === 'live' ? await fetch(url).then(async r => ({ status: r.status, text: await r.text() })) : await markify.get(url);
+        const response = await markify.get(url);
         if (isChallenge(response.status, response.text)) skipBlocked(`${REDDIT} answered HTTP ${response.status} with a block page`);
         expect(response.status, 'subreddit JSON').toBe(200);
         const posts: Post[] = (JSON.parse(response.text).data.children as Json[]).filter(({ data }) => !data.stickied)

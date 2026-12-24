@@ -54,7 +54,7 @@ test.describe('discuz: thread page', () => {
         let downloads = 0;
         page.on('download', () => downloads++);
         await page.locator('#markify-download-btn').click();
-        await markify.lastNotification('Failed to convert page');
+        await markify.lastNotification('Failed to convert page: 抱歉，本帖要求阅读权限高于 50 才能浏览');
         expect(downloads).toBe(0);
         expect(markify.store.get(HISTORY)).toBeUndefined();
     });

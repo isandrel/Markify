@@ -71,7 +71,7 @@ test.describe('reddit: post page', () => {
         let downloads = 0;
         page.on('download', () => downloads++);
         await page.locator('#markify-download-btn').click();
-        await markify.lastNotification('Failed to convert page');
+        await markify.lastNotification('Failed to convert page: The community is private');
         expect(downloads).toBe(0);
         expect(markify.store.get(HISTORY)).toBeUndefined();
     });

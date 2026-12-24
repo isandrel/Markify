@@ -59,13 +59,20 @@ export function dateField(value: unknown, path: string): string {
     return date.toISOString();
 }
 
+/** What the site itself says about a refusal, when the profile names the field (`api.response.message_field`). */
+export function siteMessage(body: unknown, responseConfig: JsonRecord): string | undefined {
+    const message = typeof responseConfig.message_field === 'string' ? readPath(body, responseConfig.message_field) : undefined;
+    return typeof message === 'string' && message.trim() ? message.trim() : undefined;
+}
+
 export function parseJson(text: string, responseConfig: JsonRecord, stage: string): JsonRecord {
     let parsed: unknown;
     try { parsed = JSON.parse(text); }
     catch { throw new ConversionError('INVALID_RESPONSE', `Malformed JSON during ${stage}`, { stage }); }
     const result = record(parsed, stage);
     if (typeof responseConfig.success_field === 'string' && readPath(result, responseConfig.success_field) !== responseConfig.success_value) {
-        throw new ConversionError('API_REJECTED', `API success check failed during ${stage}`, { stage });
+        const message = siteMessage(result, responseConfig);
+        throw new ConversionError('API_REJECTED', message ? `The site answered during ${stage}: ${message}` : `API success check failed during ${stage}`, { stage });
     }
     return result;
 }
@@ -142,10 +149,21 @@ export async function request(
     }
 }
 
-export function requireOk(response: FetchResponse, stage: string): void {
-    if (!response.ok) throw new ConversionError(
+/** What a refusal usually means to someone who is not logged in, when the site does not say it itself. */
+const REFUSALS: Record<number, string> = {
+    401: 'the site wants a login for this',
+    403: 'the site refuses access, a login or more rights may be needed',
+    404: 'not found, or only shown after a login',
+};
+
+export function requireOk(response: FetchResponse, stage: string, responseConfig: JsonRecord = {}): void {
+    if (response.ok) return;
+    let message: string | undefined;
+    try { message = siteMessage(JSON.parse(response.text), responseConfig); } catch { /* an error page, not the API's JSON */ }
+    const reason = message ?? REFUSALS[response.status];
+    throw new ConversionError(
         response.status === 401 || response.status === 403 ? 'ACCESS_DENIED' : 'HTTP_ERROR',
-        `HTTP ${response.status} during ${stage}`, { stage, status: response.status },
+        `HTTP ${response.status} during ${stage}${reason ? `: ${reason}` : ''}`, { stage, status: response.status },
     );
 }
 

@@ -34,7 +34,7 @@ The Discourse suite covers raw-page joining, Discourse-only syntax (uploads, quo
 
 ## Real-site checks
 
-`.github/workflows/live-e2e.yml` runs the `live` project every Monday and when started by hand. It uses public content only.
+`.github/workflows/live-e2e.yml` runs the `live` project every Monday and when started by hand (**site** limits it to one site, for fewer requests). It uses public content only.
 
 - **1Point3Acres:**
   - the thread and comments API against the profile's field mapping;
@@ -45,9 +45,13 @@ The Discourse suite covers raw-page joining, Discourse-only syntax (uploads, quo
   - checks that need data (`/raw/`, `*.json`): batch ZIP with frontmatter, topic export (title, author, tags, every raw page, portable Markdown, upload links), Copy, thread-page update check, history-page checks, console API export, the CLI.
 - **Discuz! (恩山, 卡饭):** threads found on the guide page; the CLI exports one, and in the browser a thread page and the guide list. 卡饭 rate-limits guests now and then; its notice or HTTP 403 makes the checks skip.
 - **Reddit:** posts found through the subreddit's JSON; the CLI exports one, and in the browser a post page and a subreddit feed. Reddit blocks many data-centre IPs outright (HTTP 403, "blocked by network security"), so from GitHub-hosted runners these skip.
-- **V2EX:** topics found through the public API; the CLI exports one end to end. In the browser: `/recent` checkboxes and "updated" markers, topic export (every reply from its pages, supplements, tags) and Copy, a node-page ZIP, the thread-page update check. V2EX challenges the headless browser (its user agent says HeadlessChrome) from data-centre IPs, so those checks skip there.
+- **V2EX:** topics found through the public API; the CLI exports one end to end. In the browser: `/recent` checkboxes and "updated" markers, topic export (every reply from its pages, supplements, tags) and Copy, a node-page ZIP, the thread-page update check. V2EX challenges the headless browser from data-centre IPs, so those checks skip there.
 
-Data-centre IPs (GitHub-hosted runners, cloud sandboxes) get bot-protection pages ("请稍候…" / "Just a moment…", HTTP 403) from www.1point3acres.com and LINUX DO. US Card Forum often lets the browser load pages but challenges its data requests, and sometimes the pages too: page-only checks then still run, and data checks skip with that reason. 1Point3Acres' API still answers, so its API checks run. Everything that's challenged is **skipped** with that reason, never bypassed. To run it all, register a runner on a network the sites accept (for example your own machine as a [self-hosted runner](https://docs.github.com/actions/hosting-your-own-runners)) and set these repository variables:
+Data-centre IPs (GitHub-hosted runners, cloud sandboxes) get bot-protection pages ("请稍候…" / "Just a moment…", HTTP 403) from www.1point3acres.com and LINUX DO. US Card Forum often lets the browser load pages but challenges its data requests, and sometimes the pages too: page-only checks then still run, and data checks skip with that reason. 1Point3Acres' API still answers, so its API checks run. Everything that's challenged is **skipped** with that reason, never bypassed: the test browser keeps its own user agent, which says HeadlessChrome.
+
+To cover what is skipped, run the checks by hand on a computer whose network the sites accept, in Playwright's own logged-out browser (command below). Do not register that computer as a runner of this repository: GitHub says self-hosted runners [should almost never be used for public repositories](https://docs.github.com/en/actions/reference/security/secure-use), because anyone can open a pull request that runs code on them.
+
+Repository variables, for a private copy with its own runner:
 
 - `LIVE_RUNNER`: the runner label, for example `self-hosted`. On such a runner a blocked page fails instead of skipping.
 - `LIVE_THREAD_IDS` (optional): comma-separated public 1Point3Acres thread ids, used when the group listing API is unavailable. The default is `1184303`.
@@ -55,7 +59,7 @@ Data-centre IPs (GitHub-hosted runners, cloud sandboxes) get bot-protection page
 Results:
 
 - A failing run opens a `live-e2e` issue, which is commented on only when the failures change. The next passing run closes it.
-- The run summary lists skipped checks and notes (e.g. replies behind login).
+- The run summary and the log of its last step list skipped checks and notes: replies behind login, the site's own words for a thread that needs one, requests per export.
 - The `live-e2e-report` artifact holds traces plus page, API and export samples, so a site change can be turned into an updated profile and fixture.
 - To run locally (needs internet): `bun run --filter @markify/e2e test:e2e:live`. Add `MARKIFY_E2E_BLOCKED=fail` to treat blocked pages as failures.
 
@@ -79,6 +83,7 @@ Harness helpers available to every site:
 - `markify.open(url)` opens a page and waits for the userscript to start.
 - `markify.download(fn)` returns the file name and text. `markify.downloadZip(fn)` returns the archive name and unzipped files.
 - `markify.store` holds GM storage (seed it before `open`). `markify.notifications` and `markify.clipboard` record GM output. `markify.requests` and `markify.apiRequests(prefix)` record traffic, including `via: 'gm'` and `anonymous`.
+- `markify.loggedOut = true` makes the fixture sites answer as they do without a login (`loggedOut` in the site's `FakeSite`); for the CLI and MCP server set `MARKIFY_E2E_LOGGED_OUT=1`.
 - `markify.intercept(url, handler)` replaces a response for one test, and `'hang'` never answers. `markify.hold(url)` pauses a request until `release()`. `markify.abortedRequests` lists cancelled GM requests.
 - `markify.runMenu(label)` invokes a registered menu command.
-- In live specs, `markify.get(url)` fetches through the same fixture/live switch. `isChallenge()` and `skipBlocked()` apply the shared bot-protection policy.
+- In live specs, `markify.get(url)` fetches as the CLI does, as a plain client that names Markify (offline it reads the fixtures). `isChallenge()` and `skipBlocked()` apply the shared bot-protection policy.

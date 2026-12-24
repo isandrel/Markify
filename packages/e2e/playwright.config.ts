@@ -1,4 +1,4 @@
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig } from '@playwright/test';
 import type { NetworkMode } from './support/harness';
 import { TIME_ZONE } from './support/time';
 
@@ -50,7 +50,6 @@ export default defineConfig<{ network: NetworkMode }>({
             retries: 1,
             use: {
                 network: 'live' as const,
-                userAgent: devices['Desktop Chrome'].userAgent,
                 locale: 'zh-CN',
                 navigationTimeout: 60_000,
                 trace: 'retain-on-failure' as const,

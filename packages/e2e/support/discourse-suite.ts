@@ -91,7 +91,9 @@ export function discourseSuite({ id, spec, tags }: DiscourseSite): void {
                 let downloads = 0;
                 page.on('download', () => downloads++);
                 await page.locator('#markify-download-btn').click();
-                await markify.lastNotification('Failed to convert page');
+                const { text } = await markify.lastNotification('Failed to convert page');
+                expect(text).toContain(`HTTP ${topic.status} during topic`);
+                if (topic.status === 403 || topic.status === 404) expect(text).toContain('login');
                 expect(downloads).toBe(0);
                 expect(markify.store.get('markify_download_history')).toBeUndefined();
                 await expect(page.locator('#markify-download-btn')).toHaveText('📥 Download');

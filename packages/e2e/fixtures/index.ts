@@ -15,10 +15,10 @@ import { genericWeb } from './sites/generic';
 export const sites: FakeSite[] = [onePoint3Acres, usCardForum, linuxDo, v2ex, reddit, right, kafan, genericWeb];
 
 /** Returns null for hosts outside the fake internet so callers can fail loudly. */
-export function respond(input: string): FakeResponse | null {
+export function respond(input: string, loggedOut = false): FakeResponse | null {
     const url = new URL(input);
     const site = sites.find(candidate => candidate.origins.some(origin => origin.endsWith('/') ? url.href.startsWith(origin) : url.origin === origin));
-    return site ? site.respond(url) : null;
+    return site ? (loggedOut ? site.loggedOut?.(url) : undefined) ?? site.respond(url) : null;
 }
 
 export * from './types';

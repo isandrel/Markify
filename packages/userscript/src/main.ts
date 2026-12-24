@@ -10,6 +10,7 @@
 import {
     applyFilenameTemplate,
     convert,
+    describeGaps,
     classifyRegistryRoute,
     classifyRoute,
     findProfileAdapter,
@@ -54,6 +55,12 @@ function snapshotOf(metadata: Record<string, unknown> | undefined): ThreadSnapsh
     };
 }
 
+/** "Not included: …" to add to a success message, or nothing when the exports hold everything. */
+function gapsNote(reports: readonly unknown[]): string {
+    const gaps = describeGaps(reports as (ExportReport | undefined)[]);
+    return gaps && ` ${formatMessage(notifications.messages.export_gaps, { gaps })}`;
+}
+
 type ActiveRoute = NonNullable<ReturnType<typeof classifyRegistryRoute>> & { pollMs: number };
 
 /** A random pause within the configured range; stops at once when cancelled. */
@@ -95,6 +102,7 @@ async function activateRoute(route: ActiveRoute | null): Promise<void> {
     if (route.kind !== 'listing' || generation !== routeGeneration) return;
     // Each export reports its thread state; the history record keeps it.
     const snapshots = new Map<string, ThreadSnapshot>();
+    const reports = new Map<string, unknown>();
     const capability = new ProfileBatchCapability(profile, async (id, onProgress, signal, item) => {
         if (!item) throw new Error('Batch item URL is missing');
         // The same conversion as a single download, so every ZIP entry has its frontmatter.
@@ -104,10 +112,12 @@ async function activateRoute(route: ActiveRoute | null): Promise<void> {
             includeFrontmatter: true, strategy: 'api-only',
         });
         snapshots.set(id, snapshotOf(result.metadata));
+        reports.set(id, result.metadata.report);
         return result.markdown;
     }, { document, url: () => window.location.href });
     const manager = new BatchDownloadManager(capability, {
         saveHistory: (items, site, active) => markManyAsDownloaded(items.map(item => ({ ...item, ...snapshots.get(item.id) })), site, 'batch', active),
+        note: items => gapsNote(items.map(item => reports.get(item.id))),
         delay: signal => configuredBatchDelay(signal, profile),
         notify: text => GM.notification({
             text,
@@ -251,14 +261,14 @@ async function handleDownload(mode: 'download' | 'clipboard' = 'download') {
         if (mode === 'clipboard') {
             await GM.setClipboard(result.markdown, 'text');
             GM.notification({
-                text: notifications?.messages?.clipboard_success || 'Copied to clipboard!',
+                text: (notifications?.messages?.clipboard_success || 'Copied to clipboard!') + gapsNote([metadata.report]),
                 title: pkg?.package?.strings?.app_title || 'Markify',
                 timeout: notifications?.timeouts?.short || 2000,
             });
         } else {
             downloadMarkdown(result.markdown, filename);
             GM.notification({
-                text: formatMessage(notifications?.messages?.download_success || 'Downloaded {filename}', { filename }),
+                text: formatMessage(notifications?.messages?.download_success || 'Downloaded {filename}', { filename }) + gapsNote([metadata.report]),
                 title: pkg?.package?.strings?.app_title || 'Markify',
                 timeout: notifications?.timeouts?.medium || 3000,
             });
@@ -275,7 +285,7 @@ async function handleDownload(mode: 'download' | 'clipboard' = 'download') {
         if (controller.signal.aborted) return;
         console.error('Failed to convert page:', error);
         GM.notification({
-            text: notifications?.messages?.conversion_failed || 'Failed to convert page',
+            text: formatMessage(notifications.messages.conversion_failed, { reason: error instanceof Error ? error.message : String(error) }),
             title: pkg?.package?.strings?.app_title || 'Markify',
             timeout: notifications?.timeouts?.long || 5000,
         });

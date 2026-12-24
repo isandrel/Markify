@@ -19,6 +19,9 @@ const require = createRequire(import.meta.url);
 export const version = readFileSync(join(repoRoot, 'config/package.toml'), 'utf8').match(/^version\s*=\s*"([^"]+)"/m)![1];
 export const userscriptPath = join(repoRoot, `packages/userscript/dist/markify-v${version}.user.js`);
 
+/** What the CLI and MCP server send, see `[http] user_agent` in config/notifications.toml. */
+export const toolUserAgent = `Markify/${version} (+https://github.com/isandrel/Markify)`;
+
 export interface Metadata { matches: string[]; requires: string[]; grants: string[]; connects: string[] }
 
 export function readMetadata(source: string): Metadata {
@@ -128,10 +131,13 @@ export class MarkifyBrowser {
     readonly requests: RecordedRequest[] = [];
     readonly pageErrors: string[] = [];
     readonly abortedRequests: string[] = [];
+    /** Fixture sites answer as they do without a login. */
+    loggedOut = false;
     private readonly overrides: { match: (url: string) => boolean; handler: Override }[] = [];
     private readonly connects: string[];
     private userAgent = '';
     private lastLiveRequest = 0;
+    private onNotify?: (notification: Notification) => void;
 
     constructor(readonly context: BrowserContext, readonly page: Page, readonly network: NetworkMode = 'fixtures') {
         this.connects = readMetadata(readFileSync(userscriptPath, 'utf8')).connects;
@@ -144,7 +150,7 @@ export class MarkifyBrowser {
                 case 'set': this.store.set(payload.key, structuredClone(payload.value)); return undefined;
                 case 'delete': this.store.delete(payload); return undefined;
                 case 'list': return [...this.store.keys()];
-                case 'notify': this.notifications.push(payload); return undefined;
+                case 'notify': this.notifications.push(payload); this.onNotify?.(payload); return undefined;
                 case 'clipboard': this.clipboard.push(payload.text); return undefined;
                 case 'openInTab': return undefined;
                 case 'xhr': {
@@ -184,7 +190,7 @@ export class MarkifyBrowser {
     private async resolve(url: string, headers: Record<string, string> = {}): Promise<FakeResponse | 'hang' | null> {
         const override = [...this.overrides].reverse().find(entry => entry.match(url));
         if (override) return override.handler(url);
-        return this.network === 'live' ? this.liveFetch(url, headers) : respond(url);
+        return this.network === 'live' ? this.liveFetch(url, headers) : respond(url, this.loggedOut);
     }
 
     /** Real request from the test process, paced so a run stays gentle on the site. */
@@ -194,15 +200,20 @@ export class MarkifyBrowser {
         this.lastLiveRequest = Date.now();
         try {
             const response = await fetch(url, { headers: { 'User-Agent': this.userAgent, 'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8', ...headers } });
-            return { status: response.status, body: await response.text(), contentType: response.headers.get('content-type') ?? '' };
+            const contentType = response.headers.get('content-type') ?? '';
+            // Some Discuz! forums are GBK; Response.text() would garble them.
+            const charset = /charset=([\w-]+)/i.exec(contentType)?.[1]?.toLowerCase() ?? 'utf-8';
+            const body = new TextDecoder(charset === 'gbk' || charset === 'gb2312' ? 'gb18030' : charset).decode(await response.arrayBuffer());
+            return { status: response.status, body, contentType };
         } catch {
             return null;
         }
     }
 
-    /** GET from the test process through the same fixture/live switch the userscript uses. */
+    /** GET as the CLI makes it: a plain HTTP client that says it is Markify. On the live network a site that does not answer skips the test. */
     async get(url: string): Promise<{ status: number; text: string }> {
-        const response = await this.resolve(url);
+        const response = this.network === 'live' ? await this.liveFetch(url, { 'User-Agent': toolUserAgent }) : await this.resolve(url);
+        if (!response && this.network === 'live') skipBlocked(`${BLOCKED}: ${url} could not be loaded`);
         if (!response || response === 'hang') throw new Error(`No response for ${url}`);
         return { status: response.status, text: response.body };
     }
@@ -247,8 +258,10 @@ export class MarkifyBrowser {
             await this.page.waitForFunction(pattern => !new RegExp(pattern, 'i').test(document.title), CHALLENGE.source, { timeout: 20_000 }).catch(() => undefined);
             await this.page.waitForLoadState('domcontentloaded');
             const title = await this.page.title();
-            if (CHALLENGE.test(title) || (!(await this.page.evaluate(() => (window as any).__markifyInjected)) && response && response.status() >= 400)) {
-                return `${BLOCKED}: ${url} answered HTTP ${response?.status()} with title "${title}" (bot protection or outage, not a Markify failure)`;
+            // Of the page now open: a cleared challenge has loaded the real one meanwhile.
+            const status = await this.page.evaluate(() => (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.responseStatus) || response?.status() || 0;
+            if (CHALLENGE.test(title) || status >= 400) {
+                return `${BLOCKED}: ${url} answered HTTP ${status} with title "${title}" (bot protection or outage, not a Markify failure)`;
             }
         }
         await this.ready();
@@ -268,8 +281,12 @@ export class MarkifyBrowser {
         }, name);
     }
 
+    /** The file a click saves. An export that fails instead rejects with Markify's own message. */
     async download(trigger: () => Promise<unknown>): Promise<{ name: string; text: string; download: Download }> {
-        const [download] = await Promise.all([this.page.waitForEvent('download'), trigger()]);
+        const failure = new Promise<never>((_, reject) => {
+            this.onNotify = ({ text }) => { if (text.startsWith('Failed to convert page')) reject(new Error(text)); };
+        });
+        const [download] = await Promise.race([Promise.all([this.page.waitForEvent('download'), trigger()]), failure]).finally(() => { this.onNotify = undefined; });
         const text = readFileSync((await download.path())!, 'utf8');
         return { name: download.suggestedFilename(), text, download };
     }

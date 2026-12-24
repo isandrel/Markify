@@ -164,6 +164,9 @@ bbcode_tags = [
     "p", "password", "quote", "s", "size", "strike", "sub", "sup", "table", "tbody", "td", "th", "tr", "u", "ul", "url",
 ]
 
+# The line shown in place of content that needs a login or more points
+hidden_pattern = '^.*本帖(?:隐藏)?内容需要积分高于 \d+ 才可浏览.*$'
+
 # Pagination
 max_pages  = 100                 # Safety limit
 page_size  = 20                  # Comments per page (ps parameter)
@@ -177,6 +180,7 @@ content_format = "bbcode"        # Thread content is in BBCode
 success_field = "errno"          # Field name to check
 success_value = 0                # Expected value for success
 posts_field   = "posts"
+message_field = "msg"            # The site's own words when it refuses, e.g. 请先登录
 data_field    = "thread"         # Field containing the thread data
 
 # How to extract the thread ID from a URL
@@ -369,6 +373,7 @@ volatile = [
     '^\*\*.+\*\*.* - \*\d{4}-\d{2}-\d{2}T[^*]+\*.*$',  # Author, date and counts of a post
     '^\*\*Views:\*\* .*$',
     '^## Comments \(\d+\)$',
+    '^本帖(?:隐藏)?内容需要积分高于 \d+ 才可浏览。?$', # A notice, not text the author edited
 ]
 
 # ─── Filename Templates ──────────────────────────────────────────────

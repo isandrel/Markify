@@ -36,7 +36,7 @@ function readReport(reportPath) {
     return { failures, notes };
 }
 
-module.exports = async ({ github, context, core, outcome, reportPath }) => {
+module.exports = async ({ github, context, core, outcome, reportPath, partial = false }) => {
     const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
     const failed = outcome === 'failure';
     const { failures: reported, notes } = readReport(reportPath);
@@ -46,7 +46,10 @@ module.exports = async ({ github, context, core, outcome, reportPath }) => {
     const { data: open } = await github.rest.issues.listForRepo({ ...context.repo, state: 'open', labels: LABEL, per_page: 20 });
     const existing = open.find(issue => issue.title === TITLE);
 
-    if (failed) {
+    // A run of one site says nothing about the others, so it leaves the issue as it is.
+    if (partial) {
+        core.info('One site only: the tracking issue is left alone.');
+    } else if (failed) {
         const body = [
             `Live checks against the real sites failed in [run ${context.runId}](${runUrl}).`,
             '',
@@ -73,6 +76,9 @@ module.exports = async ({ github, context, core, outcome, reportPath }) => {
         await github.rest.issues.createComment({ ...context.repo, issue_number: existing.number, body: `Live checks pass again in [run ${context.runId}](${runUrl}). Closing.` });
         await github.rest.issues.update({ ...context.repo, issue_number: existing.number, state: 'closed', state_reason: 'completed' });
     }
+
+    // Also in the log, which is readable where the summary page is not.
+    for (const note of notes) core.info(note);
 
     await core.summary
         .addHeading(failed ? 'Live checks failed' : 'Live checks passed', 3)

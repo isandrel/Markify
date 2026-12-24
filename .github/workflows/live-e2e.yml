@@ -8,6 +8,12 @@ on:
   schedule:
     - cron: "0 14 * * 1" # Mondays
   workflow_dispatch:
+    inputs:
+      site:
+        description: "Check one site only, to send fewer requests. Leaves the tracking issue alone"
+        type: choice
+        options: [all, 1Point3Acres, uscardforum, linuxdo, right, kafan, reddit, v2ex]
+        default: all
 
 permissions:
   contents: read
@@ -19,7 +25,8 @@ concurrency:
 
 # Repository variables (Settings → Secrets and variables → Actions → Variables):
 #   LIVE_RUNNER      runner label; default ubuntu-latest, whose IPs get the sites' bot challenge,
-#                    so those checks are skipped there. Set e.g. "self-hosted" to run them for real.
+#                    so those checks are skipped there. Keep it in this public repository; see
+#                    packages/e2e/README.md for running them for real.
 #   LIVE_THREAD_IDS  comma-separated public thread ids probed when the discover page is blocked.
 jobs:
   live:
@@ -41,8 +48,9 @@ jobs:
         id: live
         continue-on-error: true
         working-directory: packages/e2e
-        run: ./node_modules/.bin/playwright test --project=live
+        run: ./node_modules/.bin/playwright test --project=live ${SITE:+--grep "^.*$SITE live site"}
         env:
+          SITE: ${{ inputs.site != 'all' && inputs.site || '' }}
           CI: "true"
           MARKIFY_E2E_LIVE: "1"
           LIVE_THREAD_IDS: ${{ vars.LIVE_THREAD_IDS }}
@@ -65,7 +73,7 @@ jobs:
         with:
           script: |
             const sync = require('./.github/scripts/live-e2e-issue.js');
-            await sync({ github, context, core, outcome: '${{ steps.live.outcome }}', reportPath: 'packages/e2e/test-results/results.json' });
+            await sync({ github, context, core, outcome: '${{ steps.live.outcome }}', reportPath: 'packages/e2e/test-results/results.json', partial: ${{ (inputs.site || 'all') != 'all' }} });
 
       - name: Fail when live checks fail
         if: steps.live.outcome == 'failure'
