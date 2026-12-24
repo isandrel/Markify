@@ -179,9 +179,9 @@ describe('everything the thread API sends', () => {
     });
 
     test('the form names every entry as the site does', async () => {
-        const sent = { 3048: '1', 3109: '2', 3239: '3', 3044: '1', 3091: '4', 3092: '3', 3298: '1', 3299: '3' };
+        const sent = { 3048: '1', 3109: '2', 3239: '3', 3044: '1', 3091: '4', 3092: '3', 3298: '3', 3299: '1', 3120: '1' };
         const { markdown, report } = await run(richFetcher({ status: 200, body: { errno: 0, options: Object.entries(sent).map(([optionid, value]) => ({ optionid: Number(optionid), value })) } }));
-        for (const line of ['目前最高学历**：本科', '应届or在职跳槽**：在职跳槽', '相关工作经验年数**：3', '专业**：CS', '面试结果**：WaitList', '工作来源**：网上海投', '体验**：Neutral', '难度**：Average'])
+        for (const line of ['目前最高学历**：本科', '应届or在职跳槽**：在职跳槽', '相关工作经验年数**：3', '专业**：CS', '面试结果**：WaitList', '工作来源**：网上海投', '体验**：Negative', '难度**：Hardest', '地区**：BayArea湾区'])
             expect(markdown).toContain(`- **${line}`);
         expect(report.complete).toBe(true);
     });

@@ -400,7 +400,7 @@ values = { 1 = "1-3月", 2 = "4-6月", 3 = "7-9月", 4 = "10-12月" }
 [[options]]
 id = "3088"
 label = "工作职位类别"
-values = { 1 = "码农类General", 2 = "电路/电子/半导体类", 3 = "统计类", 4 = "金工类", 5 = "其他", 6 = "工程类", 7 = "分析|数据科学类", 8 = "PM类", 9 = "设计", 10 = "移动开发", 11 = "前端开发", 12 = "MachineLearningEng", 13 = "数据工程", 21 = "管理岗位" }
+values = { 1 = "码农类General", 2 = "电路/电子/半导体类", 3 = "统计类", 4 = "金工类", 5 = "Other 其他", 6 = "工程类", 7 = "分析|数据科学类", 8 = "PM类", 9 = "Design", 10 = "MobileEng", 11 = "FrontEndEng", 12 = "MachineLearningEng", 13 = "DataEng", 21 = "管理岗位" }
 
 [[options]]
 id = "3089"
@@ -430,22 +430,22 @@ values = { 1 = "Pass", 2 = "Fail", 3 = "Other", 4 = "WaitList" }
 [[options]]
 id = "3092"
 label = "工作来源"
-values = { 1 = "内推", 2 = "校园招聘会", 3 = "网上海投", 4 = "猎头" }
+values = { 1 = "内推", 2 = "校园招聘会", 3 = "网上海投", 4 = "猎头", 5 = "Other", 6 = "实习ReturnOffer" }
 
 [[options]]
 id = "3298"
 label = "体验"
-values = { 1 = "Neutral", 2 = "Positive" }
+values = { 1 = "Neutral", 2 = "Positive", 3 = "Negative" }
 
 [[options]]
 id = "3299"
 label = "难度"
-values = { 2 = "Hard", 3 = "Average" }
+values = { 1 = "Hardest", 2 = "Hard", 3 = "Average", 4 = "Easy", 5 = "Easiest" }
 
 [[options]]
 id = "3120"
 label = "地区"
-values = { 2 = "大西雅图地区", 3 = "大纽约地区", 5 = "德州地区" }
+values = { 1 = "BayArea湾区", 2 = "大西雅图地区", 3 = "大纽约地区", 4 = "大波士顿地区", 5 = "德州地区", 6 = "南加州地区", 7 = "匹兹堡地区", 8 = "芝加哥地区", 9 = "DC地区", 10 = "美国其他地区", 11 = "加拿大", 12 = "欧洲", 13 = "澳大利亚", 14 = "中国大陆", 20 = "亚洲地区", 21 = "南美地区", 22 = "其他地区" }
 
 [[options]]
 id = "3019"

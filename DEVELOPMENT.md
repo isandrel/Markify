@@ -43,7 +43,7 @@ A `forum-json` profile can also map, all optional:
 
 - `api.bbcode_tags`: the forum's own tags. Any other `[bracketed]` text is kept as the author wrote it.
 - `api.fields.extra` (thread values for the frontmatter), `post_extra` (counts after a post's date), `ratings` and `rating`, `post.reply_to` and `post.reply_to_id`. A path can go through a list: `tags.displayname`.
-- `api.options_endpoint` with `fields.has_options`, `fields.options` and `[[options]]`: the thread's form. The API sends ids and codes, `[[options]]` names them. Add an entry when a report says `option names`.
+- `api.options_endpoint` with `fields.has_options`, `fields.options` and `[[options]]`: the thread's form. The API sends ids and codes, `[[options]]` names them. Add an entry when a report says `option names`; the filters above a 1Point3Acres board list the codes and names of most of them.
 - `api.hidden_pattern`: the line the site shows in place of content that needs a login or more points. The report counts it as missing.
 - `api.fields.unsupported`: parts Markify cannot convert, so the report names them.
 
