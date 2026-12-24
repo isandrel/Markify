@@ -9,7 +9,7 @@ Convert web pages to Obsidian-formatted Markdown with YAML frontmatter using a T
 - 📝 **Configurable Templates** - Customize markdown output with placeholders
 - 🎨 **Site Adapters** - Smart content extraction for different websites
 - ⚙️ **Settings page** - Per-site or all-site file names, timeout, templates, on/off, AI console token, settings backup (Tampermonkey menu → Settings)
-- 📜 **Download history with update checks** - Each download keeps the thread's reply count and last activity. Thread pages, listings and the history page mark threads that changed since; check, re-download or remove them. Back the history up to a file and import it in another browser or on another computer (Tampermonkey menu → Download History). This backup is separate from the settings backup
+- 📜 **Download history with update checks** - Each download keeps the thread's reply count and last activity. Thread pages, listings and the history page mark a downloaded thread as soon as it is saved (✓), and one that changed since (✓↻); check, re-download or remove them. Back the history up to a file and import it in another browser or on another computer (Tampermonkey menu → Download History). This backup is separate from the settings backup
 - 🔧 **Modular Config** - Organized TOML files in `config/` directory
 - 🤖 **AI Console API** - Opt-in, token-gated `window.markify` so an AI agent driving your logged-in browser can export threads
 
@@ -85,7 +85,7 @@ Limits:
 
 - Exports return Markdown. A file is saved, and recorded in history, only with `{ download: true }` or `{ zip: true }`.
 - It only reaches threads on the current site.
-- Exports run one at a time, at most 50 per batch, with a pause between threads. Each site sets its own (`runtime.batch_min_ms` and `batch_max_ms` in its profile).
+- Exports run one at a time, at most 50 per batch, with a pause between threads. Each site sets its own (`runtime.batch_min_ms` and `batch_max_ms` in its profile), and a 1Point3Acres thread that needs several requests also pauses between them (`api.page_delay`).
 - Failures come back as `{ ok: false, error: { code, message } }`. A call without a valid token is rejected with `DISABLED`, `UNAUTHORIZED`, or `LOCKED`. Five wrong tokens lock the API until you copy the token from the menu again or reload the page.
 - **🤖 AI Console API: turn off and revoke token** stops it at once, including for agents that already connected. Turning it on again issues a new token.
 
@@ -132,7 +132,7 @@ The server finds Chrome by itself. To point it somewhere else, set `MARKIFY_BROW
 
 On US Card Forum, hot and glitch threads can move to the members-only Lounge within hours. Watch mode saves them first. It is **off by default**: open the Tampermonkey menu there, choose **👁️ Watch**, and keep a tab of the site open.
 
-Every 60 minutes it reads the topic list once and saves, at most five at a time, the topics a rule picks: a title or tag that mentions the Lounge or a glitch, or more than 100 posts within three days. A saved topic is saved again after 20 new replies; `markify file` then updates its note. Each round is one ZIP. Chrome may ask once whether the site may download several files.
+Every 60 minutes it reads the topic list once and saves, at most five at a time, the topics a rule picks: a title or tag that mentions the Lounge or a glitch, or more than 100 posts within three days. A saved topic is saved again after 20 new replies; `markify file` then updates its note. Each round is one ZIP named after the site, `watch`, the number of topics and the date. Chrome may ask once whether the site may download several files.
 
 It stops at the first rate limit or human check, says so, and stays off until you turn it on again. It cannot see what a title does not say, and a topic can still move between two rounds.
 

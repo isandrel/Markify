@@ -209,6 +209,18 @@ test.describe('single thread export', () => {
 });
 
 test.describe('download history on thread pages', () => {
+    test('the mark appears with the download and survives the page drawing its title again', async ({ markify, page }) => {
+        await markify.open(`${P3A}/home/thread/1002`);
+        await markify.download(() => page.locator('#markify-download-btn').click());
+        const mark = page.locator('h1 [data-markify-owned="history"]');
+        await expect(mark).toHaveAttribute('data-markify-status', 'downloaded');
+        await page.locator('h1').first().evaluate(title => title.replaceWith(Object.assign(document.createElement('h1'), { textContent: 'Visa timeline 2026' })));
+        await expect(mark).toHaveCount(1);
+        // Without a title on the page it is shown beside the buttons.
+        await page.locator('h1').first().evaluate(title => title.remove());
+        await expect(page.locator('#markify-container [data-markify-owned="history"]')).toHaveCount(1);
+    });
+
     test('a downloaded thread is marked on the next visit', async ({ markify, page }) => {
         await markify.open(`${P3A}/home/thread/1002`);
         await expect(page.locator('[data-markify-owned="history"]')).toHaveCount(0);

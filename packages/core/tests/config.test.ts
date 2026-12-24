@@ -24,6 +24,13 @@ describe('configured routes', () => {
         for (const path of ['/t/hello/123', '/t/123', '/t/hello/123/4']) expect(classifyRoute(`https://www.uscardforum.com${path}`, uscf)?.id).toBe('123');
         for (const [path, name] of [['/c/credit-cards/10', 'category'], ['/tag/cards', 'tag'], ['/tags/cards', 'tag'], ['/search?q=card', 'search']]) expect(classifyRoute(`https://www.uscardforum.com${path}`, uscf)?.name).toBe(name);
     });
+    test('a thread is the same page wherever it is scrolled to; other threads and listings are not', () => {
+        const key = (path: string) => classifyRoute(`https://www.uscardforum.com${path}`, uscf)?.key;
+        expect(key('/t/hello/123')).toBe(key('/t/hello/123/45'));
+        expect(key('/t/123?u=someone')).toBe(key('/t/hello/123'));
+        expect(key('/t/hello/124')).not.toBe(key('/t/hello/123'));
+        expect(key('/latest')).not.toBe(key('/top'));
+    });
     test('query state is deterministic with omission and explicit keys', () => {
         const base = 'https://www.1point3acres.com/home/discover/38';
         expect(classifyRoute(base+'?page=2&utm_source=x', acres)?.key).toBe(classifyRoute(base+'?utm_source=y&page=2', acres)?.key);

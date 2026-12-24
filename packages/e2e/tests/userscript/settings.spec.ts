@@ -52,6 +52,19 @@ test.describe('settings page', () => {
         expect((await markify.download(() => page.locator('#markify-download-btn').click())).name).toBe('1point3acres - Visa timeline 2026.md');
     });
 
+    test('what was typed stays when another button draws the form again; Escape closes it from anywhere', async ({ markify, page }) => {
+        await markify.open(`${P3A}/home/thread/1002`);
+        await openSettings(markify, page);
+        await field(page, 'filename.single').fill('{id} {title}');
+        await button(page, 'agent-copy').click();
+        await expect(button(page, 'agent-revoke')).toBeVisible();
+        await expect(field(page, 'filename.single')).toHaveValue('{id} {title}');
+        await page.locator('body').evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+        await page.keyboard.press('Escape');
+        await expect(dialog(page)).toHaveCount(0);
+        expect(markify.store.get(KEY)).toEqual({ schema_version: 1, global: {}, sites: {} });
+    });
+
     test('invalid values are explained in place and nothing is stored', async ({ markify, page }) => {
         await markify.open(`${P3A}/home/thread/1002`);
         await openSettings(markify, page);

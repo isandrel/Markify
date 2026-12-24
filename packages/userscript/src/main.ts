@@ -21,7 +21,8 @@ import {
     formatMessage,
     logger,
 } from '@markify/core';
-import type { AdapterConfig, ConvertResult, ExportReport, SiteMetadata } from '@markify/core';
+import type { AdapterConfig, ConvertResult, ExportReport, FilenameContext, SiteMetadata } from '@markify/core';
+import type { DelayConfig } from '@markify/core/utils/http';
 import { showSettings } from './settings';
 import { showHistory } from './history-page';
 import { t } from './dialog';
@@ -30,7 +31,8 @@ import { createFetchFetcher, createProfileFetcher } from './http';
 import { NavigationController } from './navigation';
 import { ProfileBatchCapability } from './adapters/profile-batch';
 import { BatchDownloadManager, initiateDownload } from './batch/BatchDownloadManager';
-import { clearHistory, clearSiteHistory, configureHistoryProfiles, exportHistory, getDownloadHistory, importHistory, isHistoryBackup, markAsDownloaded, markManyAsDownloaded, recordCheck, removeDownload, type ThreadSnapshot } from './utils/download-history';
+import { ThreadMark } from './thread-mark';
+import { clearHistory, clearSiteHistory, configureHistoryProfiles, exportHistory, getDownloadHistory, importHistory, isDownloaded, isHistoryBackup, markAsDownloaded, markManyAsDownloaded, recordCheck, removeDownload, type ThreadSnapshot, type UpdateStatus } from './utils/download-history';
 import { AGENT_API_STORAGE_KEY, createAgentApi, installAgentApi, newAgentToken, normalizeAgentSettings, type AgentHost } from './agent-api';
 import { WATCH_STORAGE_KEY, isDue, runWatchRound, type WatchState } from './watch';
 import { downloadZip } from 'client-zip';
@@ -42,6 +44,7 @@ let activeButton: HTMLButtonElement | null = null;
 let activeSingleAbort: AbortController | null = null;
 let activeBatchManager: BatchDownloadManager | null = null;
 let routeGeneration = 0;
+let threadMark: ThreadMark | undefined;
 
 /** The thread state an export reported (reply count, last activity), saved with its history record. */
 function snapshotOf(metadata: Record<string, unknown> | undefined): ThreadSnapshot {
@@ -53,15 +56,12 @@ function snapshotOf(metadata: Record<string, unknown> | undefined): ThreadSnapsh
 
 type ActiveRoute = NonNullable<ReturnType<typeof classifyRegistryRoute>> & { pollMs: number };
 
-/** Pause between two threads: the site's own (`runtime.batch_*_ms`), else the global one. */
-async function configuredBatchDelay(signal: AbortSignal, profile: AdapterConfig | undefined = currentProfile()): Promise<void> {
-    const delay = notifications?.delays?.batch_item;
-    const min = profile?.runtime.batch_min_ms ?? (typeof delay === 'object' ? delay.min_ms ?? 1000 : 1000);
-    const max = profile?.runtime.batch_max_ms ?? (typeof delay === 'object' ? delay.max_ms ?? 3000 : 3000);
-    const jitter = typeof delay === 'object' ? delay.jitter ?? 0.25 : 0.25;
-    const base = min + Math.random() * Math.max(0, max - min);
-    const milliseconds = Math.max(0, Math.round(base * (1 + (Math.random() * 2 - 1) * jitter)));
-    await new Promise<void>((resolve, reject) => {
+/** A random pause within the configured range; stops at once when cancelled. */
+function pause(delay: DelayConfig, signal: AbortSignal): Promise<void> {
+    const min = delay.min_ms ?? 1000;
+    const base = min + Math.random() * Math.max(0, (delay.max_ms ?? min) - min);
+    const milliseconds = Math.max(0, Math.round(base * (1 + (Math.random() * 2 - 1) * (delay.jitter ?? 0))));
+    return new Promise((resolve, reject) => {
         const timer = setTimeout(finish, milliseconds);
         function finish() { signal.removeEventListener('abort', cancel); resolve(); }
         function cancel() { clearTimeout(timer); signal.removeEventListener('abort', cancel); reject(new DOMException('Download cancelled', 'AbortError')); }
@@ -69,12 +69,19 @@ async function configuredBatchDelay(signal: AbortSignal, profile: AdapterConfig 
     });
 }
 
-async function activateRoute(route: ActiveRoute | null, url: string): Promise<void> {
+/** Pause between two threads: the site's own (`runtime.batch_*_ms`), else the global one. */
+function configuredBatchDelay(signal: AbortSignal, profile: AdapterConfig | undefined = currentProfile()): Promise<void> {
+    const delay = notifications.delays.batch_item;
+    return pause({ ...delay, min_ms: profile?.runtime.batch_min_ms ?? delay.min_ms, max_ms: profile?.runtime.batch_max_ms ?? delay.max_ms }, signal);
+}
+
+async function activateRoute(route: ActiveRoute | null): Promise<void> {
     const generation = ++routeGeneration;
     activeSingleAbort?.abort();
     activeBatchManager?.destroy();
     activeBatchManager = null;
-    document.querySelector('[data-markify-owned="history"]')?.remove();
+    threadMark?.clear();
+    threadMark = undefined;
     const toolbar = document.querySelector<HTMLElement>('#markify-container');
     if (toolbar) toolbar.style.display = 'none';
     if (!route) return;
@@ -82,7 +89,7 @@ async function activateRoute(route: ActiveRoute | null, url: string): Promise<vo
     if (!profile) return;
     if (route.kind === 'thread') {
         if (toolbar) toolbar.style.display = 'flex';
-        await showDownloadStatus(url, () => generation === routeGeneration && window.location.href === url);
+        await showDownloadStatus(route, profile, generation);
         return;
     }
     if (route.kind !== 'listing' || generation !== routeGeneration) return;
@@ -257,9 +264,8 @@ async function handleDownload(mode: 'download' | 'clipboard' = 'download') {
             });
 
             if (route?.id && profile) {
-                const { markAsDownloaded } = await import('./utils/download-history');
                 await markAsDownloaded(route.id, profile.site.id, metadata.title || captured.metadata.title, 'single', snapshotOf(metadata));
-                logger.info(`Marked ${route.id} as downloaded`);
+                refreshMarks(profile.site.id, [route.id]);
             }
         }
 
@@ -284,46 +290,46 @@ async function handleDownload(mode: 'download' | 'clipboard' = 'download') {
     }
 }
 
+const isCurrent = (route: ActiveRoute): boolean => routeFor(window.location.href)?.key === route.key;
+
+function showMark(route: ActiveRoute, profile: AdapterConfig, change?: UpdateStatus): void {
+    const icon = ui?.ui?.indicators?.downloaded_icon || '✓';
+    threadMark ??= new ThreadMark({
+        document, selectors: profile.metadata?.title_selectors ?? [], fallback: '#markify-container', fontSize: ui?.ui?.indicators?.font_size_title || '1.2em',
+    }, route.pollMs);
+    threadMark.show(!change?.changed
+        ? { status: 'downloaded', text: icon, title: ui?.ui?.indicators?.downloaded_tooltip || 'Already downloaded', color: theme?.colors?.success || '#22c55e' }
+        : {
+            status: 'updated',
+            text: `${icon} ↻${change.newReplies ? ` +${change.newReplies}` : ''}`,
+            title: change.newReplies ? t(`Downloaded; ${change.newReplies} new replies since`, `已下载；之后新增 ${change.newReplies} 条回复`) : t('Downloaded; updated since', '已下载；之后有更新'),
+            color: theme?.colors?.warning || '#f59e0b',
+        });
+}
+
 /**
- * Show download status indicator on current post page
+ * Marks the open thread when it is in the download history, then asks the site once
+ * whether it changed since.
  */
-async function showDownloadStatus(url = window.location.href, active: () => boolean = () => true) {
-    document.querySelector('[data-markify-owned="history"]')?.remove();
-    const route = routeFor(url);
-    if (route?.kind !== 'thread' || !route.id) return;
-    const profile = getProfiles()[route.profileId];
-
-    const { isDownloaded } = await import('./utils/download-history');
-    const downloaded = await isDownloaded(route.id, profile.site.id);
-    if (!active() || !downloaded) return;
-
-    const titleElement = document.querySelector('h1.text-xl, h1.font-bold, h1') as HTMLElement;
-    if (!titleElement) return;
-    const indicator = document.createElement('span');
-    indicator.dataset.markifyOwned = 'history';
-    indicator.dataset.markifyStatus = 'downloaded';
-    indicator.textContent = ui?.ui?.indicators?.downloaded_icon || '✓';
-    indicator.title = ui?.ui?.indicators?.downloaded_tooltip || 'Already downloaded';
-    indicator.style.cssText = `
-        color: ${theme?.colors?.success || '#22c55e'};
-        font-size: ${ui?.ui?.indicators?.font_size_title || '1.2em'};
-        margin-right: 6px;
-        font-weight: bold;
-    `;
-    titleElement.insertBefore(indicator, titleElement.firstChild);
-    logger.info('Download status indicator added to post page');
-
-    // One light request: has the thread changed since it was downloaded?
+async function showDownloadStatus(route: ActiveRoute, profile: AdapterConfig, generation: number): Promise<void> {
+    const active = () => generation === routeGeneration && isCurrent(route);
+    if (!route.id || !await isDownloaded(route.id, profile.site.id) || !active()) return;
+    showMark(route, profile);
     try {
         const status = await recordCheck(route.id, profile.site.id, await fetchThreadState(route.id, createProfileFetcher(profile), profile));
-        if (!active() || !status?.changed) return;
-        indicator.dataset.markifyStatus = 'updated';
-        indicator.textContent = `${indicator.textContent} ↻${status.newReplies ? ` +${status.newReplies}` : ''}`;
-        indicator.title = status.newReplies ? t(`Downloaded; ${status.newReplies} new replies since`, `已下载；之后新增 ${status.newReplies} 条回复`) : t('Downloaded; updated since', '已下载；之后有更新');
-        indicator.style.color = theme?.colors?.warning || '#f59e0b';
+        if (active() && status?.changed) showMark(route, profile, status);
     } catch (error) {
         logger.info(`Update check skipped: ${error instanceof Error ? error.message : String(error)}`);
     }
+}
+
+/** After a download: the open thread or listing shows it at once. */
+function refreshMarks(site: string, ids: readonly string[]): void {
+    const route = routeFor(window.location.href);
+    const profile = route ? getProfiles()[route.profileId] : undefined;
+    if (!route || !profile || profile.site.id !== site) return;
+    if (route.kind === 'thread' && route.id && ids.includes(route.id)) showMark({ ...route, pollMs: profile.runtime.poll_ms }, profile);
+    else void activeBatchManager?.refresh();
 }
 
 /**
@@ -474,6 +480,12 @@ function currentProfile(): AdapterConfig | undefined {
     return Object.values(getProfiles()).find(profile => profile.enabled && profile.site.origins.includes(window.location.origin));
 }
 
+/** What the open listing calls itself, for the name of an archive. */
+function listingName(profile: AdapterConfig): FilenameContext {
+    const listing = new ProfileBatchCapability(profile, async () => null, { document, url: () => window.location.href });
+    return listing.isListingPage() ? listing.getFilenameContext() : {};
+}
+
 const agentHost: AgentHost = {
     version: pkg?.package?.version ?? 'dev',
     location: () => window.location.href,
@@ -491,7 +503,10 @@ const agentHost: AgentHost = {
         const filename = applyFilenameTemplate(profile.filename.single, { title, id: route?.id, author: result.metadata.author, site: profile.site.id, date: formatDate() }) + '.md';
         if (options.download) {
             downloadMarkdown(result.markdown, filename);
-            if (route?.id) await markAsDownloaded(route.id, profile.site.id, title, 'single', snapshotOf(result.metadata));
+            if (route?.id) {
+                await markAsDownloaded(route.id, profile.site.id, title, 'single', snapshotOf(result.metadata));
+                refreshMarks(profile.site.id, [route.id]);
+            }
         }
         const { report, ...metadata } = result.metadata;
         return { markdown: result.markdown, filename, title, metadata, report: report as ExportReport | undefined };
@@ -517,9 +532,9 @@ const agentHost: AgentHost = {
         const status = await recordCheck(id, profile.site.id, await fetchThreadState(id, createProfileFetcher(profile), profile));
         return status?.changed ?? true;
     },
-    async downloadZip(items) {
+    async downloadZip(items, type) {
         const profile = currentProfile()!;
-        const context = { site: profile.site.id, date: formatDate() };
+        const context = { type: type ?? 'export', tagname: String(items.length), ...(type ? {} : listingName(profile)), site: profile.site.id, date: formatDate() };
         const used = new Set<string>();
         const files = items.map((item, index) => {
             const base = applyFilenameTemplate(profile.filename.batch_item, { ...context, id: item.id, title: item.title, index: String(index + 1).padStart(3, '0') });
@@ -531,6 +546,7 @@ const agentHost: AgentHost = {
         const archive = `${applyFilenameTemplate(profile.filename.batch, context)}.zip`;
         initiateDownload(await downloadZip(files).blob(), archive);
         await markManyAsDownloaded(items.map(({ id, title, metadata }) => ({ id, title, ...snapshotOf(metadata) })), profile.site.id, 'batch');
+        refreshMarks(profile.site.id, items.map(item => item.id));
         return archive;
     },
     delay: signal => configuredBatchDelay(signal ?? new AbortController().signal),
@@ -606,7 +622,7 @@ function startWatch(profile: AdapterConfig): void {
             fetcher: createProfileFetcher(profile),
             history: async () => (await getDownloadHistory()).filter(record => record.site === site),
             export: (hit, abort) => agentHost.exportThread(threadUrl(profile, hit.id)!, { title: hit.title, download: false, signal: abort }),
-            save: async items => { await agentHost.downloadZip(items); },
+            save: async items => { await agentHost.downloadZip(items, 'watch'); },
             delay: abort => configuredBatchDelay(abort, profile),
             load, store: state => storeWatch(site, state).then(() => undefined), now: Date.now,
         }, signal);
@@ -622,15 +638,6 @@ function startWatch(profile: AdapterConfig): void {
 function threadUrl(profile: AdapterConfig, id: string): string | undefined {
     const template = profile.metadata?.source_url;
     return template ? interpolate(template, { base_url: profile.site.base_url, thread_id: id, topic_id: id }) : undefined;
-}
-
-/** Pause between update checks: gentler than nothing, quicker than a batch download. */
-function checkDelay(signal: AbortSignal): Promise<void> {
-    return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => { signal.removeEventListener('abort', stop); resolve(); }, 800 + Math.random() * 700);
-        function stop() { clearTimeout(timer); reject(new DOMException('Stopped', 'AbortError')); }
-        if (signal.aborted) stop(); else signal.addEventListener('abort', stop, { once: true });
-    });
 }
 
 /** The download history page, wired to storage, the site API and the export pipeline. */
@@ -649,13 +656,18 @@ function openHistory(): Promise<void> {
             const { filename } = await agentHost.exportThread(url, { title: record.title, download: true });
             GM.notification({ text: formatMessage(notifications?.messages?.download_success || 'Downloaded {filename}', { filename }), title: 'Markify', timeout: 3000 });
         },
-        remove: (siteId, id) => removeDownload(id, siteId),
+        async remove(siteId, id) {
+            await removeDownload(id, siteId);
+            const route = routeFor(window.location.href);
+            if (route?.profileId === siteId && route.id === id) { threadMark?.clear(); threadMark = undefined; }
+            void activeBatchManager?.refresh();
+        },
         sourceUrl: (siteId, id) => threadUrl(profileFor(siteId), id),
-        delay: checkDelay,
+        delay: signal => pause(notifications.delays.update_check, signal),
         notify: text => { GM.notification({ text, title: 'Markify', timeout: 3000 }); },
         async exportHistory() {
             const backup = await exportHistory();
-            initiateDownload(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }), `markify-download-history-${backup.exportedAt.slice(0, 10)}.json`);
+            initiateDownload(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }), `markify-download-history-${formatDate()}.json`);
             return backup.records.length;
         },
         importHistory: text => importHistory(text),
@@ -795,12 +807,11 @@ function openSettings(): Promise<void> {
             if (!route) return null;
             return { ...route, pollMs: getProfiles()[route.profileId].runtime.poll_ms };
         },
-        onRoute: (route, url) => { void activateRoute(route, url).catch(error => console.error('[Markify] Route activation failed', error)); },
+        onRoute: route => { void activateRoute(route).catch(error => console.error('[Markify] Route activation failed', error)); },
         onError: error => console.error('[Markify] Route classification failed', error),
     });
     navigation.start();
     if (agentSite) startWatch(agentSite);
 
-    console.log('[Markify] Ready! Click the button to download this page as Markdown.');
-    console.log('[Markify] Right-click the button to copy to clipboard instead.');
+    console.log('[Markify] Ready.');
 })();

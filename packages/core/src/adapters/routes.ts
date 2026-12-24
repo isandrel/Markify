@@ -6,7 +6,7 @@ export interface RouteMatch {
     kind: RouteConfig['kind'];
     id?: string;
     url: URL;
-    /** Relevant page/filter query state only; hash and tracking parameters are ignored. */
+    /** What makes it another page: the thread, or a listing's path and page/filter query. Hash and tracking parameters are ignored. */
     key: string;
 }
 const compiled = new WeakMap<AdapterConfig, Array<{ route: RouteConfig; regex: RegExp }>>();
@@ -29,7 +29,8 @@ export function classifyRoute(input: string, profile: AdapterConfig): RouteMatch
         const query = new URLSearchParams();
         for (const key of [...new Set(route.query_keys ?? url.searchParams.keys())].sort()) for (const value of url.searchParams.getAll(key)) query.append(key, value);
         matches.push({ profileId: profile.site.id, name: route.name, kind: route.kind, id, url,
-            key: `${profile.site.id}:${route.name}:${url.pathname.replace(/\/$/, '')}?${query}` });
+            // A thread is one page wherever it is scrolled to: Discourse puts the post number in the address.
+            key: route.kind === 'thread' ? `${profile.site.id}:thread:${id}` : `${profile.site.id}:${route.name}:${url.pathname.replace(/\/$/, '')}?${query}` });
     }
     if (matches.length > 1) throw new Error(`AMBIGUOUS_ROUTE: ${profile.site.id}: ${matches.map(m => m.name).join(', ')}`);
     return matches[0] ?? null;

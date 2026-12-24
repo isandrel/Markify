@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 import type { NetworkMode } from './support/harness';
+import { TIME_ZONE } from './support/time';
 
 /**
  * One project per site, plus site-independent userscript behaviour, the
@@ -23,6 +24,7 @@ export default defineConfig<{ network: NetworkMode }>({
         ? [['list'], ['html', { open: 'never' }], ['json', { outputFile: 'test-results/results.json' }]]
         : 'list',
     use: {
+        timezoneId: TIME_ZONE,
         browserName: 'chromium',
         acceptDownloads: true,
         trace: 'retain-on-failure',
@@ -50,7 +52,6 @@ export default defineConfig<{ network: NetworkMode }>({
                 network: 'live' as const,
                 userAgent: devices['Desktop Chrome'].userAgent,
                 locale: 'zh-CN',
-                timezoneId: 'America/Los_Angeles',
                 navigationTimeout: 60_000,
                 trace: 'retain-on-failure' as const,
             },

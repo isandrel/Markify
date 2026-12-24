@@ -5,8 +5,10 @@ import { normalizeProfile, resolveProfiles } from '../src/config';
 import { fetchForumApiContent } from '../src/adapters/1point3acres';
 import type { HttpFetcher } from '../src/types';
 
-const profiles = loadConfigFromDisk().adapters;
+const profiles = structuredClone(loadConfigFromDisk().adapters);
 const acres = profiles['1point3acres'];
+// No waiting between the requests of a test.
+acres.api.page_delay = { min_ms: 0, max_ms: 0, jitter: 0 };
 beforeEach(() => setConfig({ adapters: profiles }));
 
 function thread(replies = 1) {
@@ -166,7 +168,7 @@ describe('everything the thread API sends', () => {
 
     test('form, board, topics, votes and ratings are exported and the report says it is complete', async () => {
         const { markdown, report } = await run(richFetcher({ status: 200, body: { errno: 0, options: [
-            { optionid: 3089, value: '3' }, { optionid: 3047, value: 'acme' }, { optionid: 3086, value: '16' }, { optionid: 3048, value: '' },
+            { optionid: 3089, value: '3' }, { optionid: 3047, value: 'acme' }, { optionid: 3086, value: '16' }, { optionid: 3239, value: '' },
         ] } }));
         expect(markdown).toContain('- **找工年度**：2026\n- **面试类别**：Onsite\n- **公司名称**：acme\n\n---\n\n**bold**');
         expect(markdown).not.toContain('相关工作经验年数');
@@ -174,6 +176,24 @@ describe('everything the thread API sends', () => {
         expect(markdown).toContain('*评分 Dan +1 给你点个赞！*');
         expect(markdown).toContain('<!-- post:8 -->\n**Bob** - *1970-01-01T00:00:03.000Z* · 赞 2 · 大米 1\n\nreply\n\n*评分 Eve +1 赞*');
         expect(report).toEqual({ complete: true, posts: 1, replies: 0, pages: 1, missing: [] });
+    });
+
+    test('the form names every entry as the site does', async () => {
+        const sent = { 3048: '1', 3109: '2', 3239: '3', 3044: '1', 3091: '4', 3092: '3', 3298: '1', 3299: '3' };
+        const { markdown, report } = await run(richFetcher({ status: 200, body: { errno: 0, options: Object.entries(sent).map(([optionid, value]) => ({ optionid: Number(optionid), value })) } }));
+        for (const line of ['目前最高学历**：本科', '应届or在职跳槽**：在职跳槽', '相关工作经验年数**：3', '专业**：CS', '面试结果**：WaitList', '工作来源**：网上海投', '体验**：Neutral', '难度**：Average'])
+            expect(markdown).toContain(`- **${line}`);
+        expect(report.complete).toBe(true);
+    });
+
+    test('every two requests of one export are apart by the page delay, whatever they ask for', async () => {
+        const profile = structuredClone(acres);
+        profile.api.page_delay = { min_ms: 40, max_ms: 40, jitter: 0 };
+        const at: number[] = [];
+        const answer = richFetcher({ status: 200, body: { errno: 0, options: [] } });
+        await fetchForumApiContent('123', { get: (url, options) => { at.push(performance.now()); return answer.get(url, options); } }, profile);
+        expect(at).toHaveLength(3);
+        for (let index = 1; index < at.length; index++) expect(at[index] - at[index - 1]).toBeGreaterThan(35);
     });
 
     test('an unknown form entry is shown as sent; a failed form costs only the form; both are reported', async () => {

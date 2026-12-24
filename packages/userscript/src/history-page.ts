@@ -84,7 +84,7 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 `;
 
 export async function showHistory(host: HistoryHost): Promise<void> {
-    const { root, close: unmount } = mountDialog('markify-history');
+    const { root, close: unmount } = mountDialog('markify-history', () => close());
     let site = host.profiles.some(profile => profile.site.id === host.currentSiteId) ? host.currentSiteId! : '';
     let filter: 'all' | 'changed' | 'unchecked' = 'all';
     let records: DownloadRecord[] = [];
@@ -233,6 +233,5 @@ export async function showHistory(host: HistoryHost): Promise<void> {
         checking?.abort();
         void render().catch(fail);
     });
-    root.addEventListener('keydown', event => { if ((event as KeyboardEvent).key === 'Escape') close(); });
     await render();
 }

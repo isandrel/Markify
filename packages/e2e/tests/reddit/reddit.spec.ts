@@ -6,8 +6,8 @@
 import { parse as parseYaml } from 'yaml';
 import { test, expect } from '../../support/harness';
 import { OLD_REDDIT, REDDIT, redditFeed, redditPosts, shredditRows } from '../../fixtures';
+import { today } from '../../support/time';
 
-const today = () => new Date().toISOString().slice(0, 10);
 const boxIds = (page: import('@playwright/test').Page) => page.locator('.markify-batch-checkbox').evaluateAll(list => list.map(box => (box as HTMLInputElement).dataset.itemId));
 const frontmatter = (text: string) => parseYaml(text.match(/^---\n([\s\S]*?)\n---\n/)![1]);
 const HISTORY = 'markify_download_history';

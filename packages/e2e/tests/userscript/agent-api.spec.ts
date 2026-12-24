@@ -86,6 +86,7 @@ test.describe('AI console API (window.markify)', () => {
         const zip = await markify.downloadZip(async () => { result = await agent(page, TOKEN, 'exportMany', ['1001', '1003', '1007'], { zip: true }); });
         expect(result!.value.results.map((item: { ok: boolean }) => item.ok)).toEqual([true, false, true]);
         expect(result!.value.zip).toBe(zip.name);
+        expect(zip.name).toMatch(/^1point3acres-[^-\s]+-[^-\s]+-\d{4}-\d{2}-\d{2}\.zip$/);
         expect(Object.keys(zip.files).sort()).toEqual(['1001 - Offer 比较- Google vs Meta.md', '1007 - Exactly one page of replies.md']);
         expect(zip.files['1001 - Offer 比较- Google vs Meta.md']).toContain('# Offer 比较: Google vs Meta');
         await expect.poll(() => Object.keys(markify.store.get('markify_download_history') as object ?? {}).sort())

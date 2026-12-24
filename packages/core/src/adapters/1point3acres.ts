@@ -7,7 +7,7 @@ import { ConversionError, assertNotAborted, stopsBatch } from '../errors';
 import { bodyToMarkdown, renderFrontmatter, renderTemplate, type Attachment } from '../markdown';
 import {
     field, readPath, readAll, isBlank, record, isRecord, textField, numberField, dateField, parseJson,
-    requestOptions, request, requireOk, pageDelay, type JsonRecord,
+    requestOptions, request, requireOk, pacedFetcher, type JsonRecord,
 } from './protocol';
 
 /** Compatibility export; dynamic registry uses the same protocol for every profile. */
@@ -149,12 +149,13 @@ export async function fetchForumThreadState(threadId: string, fetcher: HttpFetch
  */
 export async function fetchForumApiContent(
     threadId: string,
-    fetcher: HttpFetcher,
+    transport: HttpFetcher,
     config: Record<string, unknown>,
     onProgress?: (message: string) => void,
     context: ApiConversionContext = {},
 ): Promise<string> {
     const api = record(config.api, 'api');
+    const fetcher = pacedFetcher(transport, api);
     const fields = record(api.fields, 'api.fields');
     const postFields = record(fields.post, 'api.fields.post');
     const responseConfig = record(api.response, 'api.response');
@@ -235,7 +236,6 @@ export async function fetchForumApiContent(
             pageCount = page;
             // Offset pagination ends on a short or empty page, independent of reply totals.
             if (posts.length < pageSize) { complete = true; break; }
-            if (page < maxPages) await pageDelay(api, context.signal);
         }
         if (!complete) throw new ConversionError('PAGE_LIMIT', 'Comments page limit reached before a terminal page', { stage: 'comments', page: pageCount });
     }
@@ -369,7 +369,6 @@ async function collectReplies(post: JsonRecord, context: ReplyContext): Promise<
                     if (!seen.has(key)) { seen.add(key); replies.push(item); added++; }
                 }
                 if (items.length < pageSize || added === 0) break;
-                await pageDelay(api, context.signal);
             }
         } catch (error) {
             assertNotAborted(context.signal);
