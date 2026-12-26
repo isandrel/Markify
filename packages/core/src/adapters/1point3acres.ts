@@ -109,15 +109,22 @@ async function threadOptions(thread: JsonRecord, threadId: string, config: JsonR
         const names = Array.isArray(config.options) ? config.options.filter(isRecord) : [];
         const lines = list.map(entry => ({ id: String(field(entry, 'id', shape)), value: String(field(entry, 'value', shape) ?? '') })).filter(entry => entry.value !== '');
         const order = (id: string) => { const index = names.findIndex(name => name.id === id); return index < 0 ? names.length : index; };
+        const notice = isRecord(config.option) && typeof config.option.locked === 'string' ? config.option.locked : '';
         let unnamed = 0;
+        let locked = 0;
         const rendered = lines.sort((a, b) => order(a.id) - order(b.id)).map(({ id, value }) => {
             const name = names.find(entry => entry.id === id);
             const values = isRecord(name?.values) ? name.values : undefined;
             const label = typeof name?.label === 'string' ? name.label : undefined;
-            const text = values ? values[value] : value;
+            if (label && name?.locked === true) {
+                locked++;
+                return renderTemplate(template, { label, value: notice }).trimEnd();
+            }
+            const text = values ? codedAnswer(values, value) : value;
             if (!label || typeof text !== 'string') unnamed++;
             return renderTemplate(template, { label: label ?? id, value: typeof text === 'string' ? text : value }).trimEnd();
         });
+        if (locked) missing.push({ part: 'locked options', count: locked, reason: 'the site shows these only after they are unlocked there' });
         if (unnamed) missing.push({ part: 'option names', count: unnamed, reason: 'the profile has no name for these ids or codes; they are shown as sent' });
         return rendered.join('\n');
     } catch (error) {
@@ -125,6 +132,12 @@ async function threadOptions(thread: JsonRecord, threadId: string, config: JsonR
         missing.push({ part: 'options', reason: error instanceof Error ? error.message : String(error) });
         return '';
     }
+}
+
+/** The name of a coded answer. An entry that allows several sends its codes separated by blanks. */
+function codedAnswer(values: JsonRecord, value: string): string | undefined {
+    const names = value.trim().split(/\s+/).map(code => values[code]);
+    return names.every(name => typeof name === 'string') ? names.join('、') : undefined;
 }
 
 /** The thread's reply count and last activity, from the thread endpoint alone. */

@@ -186,6 +186,21 @@ describe('everything the thread API sends', () => {
         expect(report.complete).toBe(true);
     });
 
+    test('company, H1B and car forms are named too, and an entry with several answers lists them all', async () => {
+        const sent = { 3089: '2 3', 3174: '3', 3172: '4', 3166: '3', 3167: '2', 3180: '1', 3188: '9', 3189: '2', 3202: '1', 3191: '4', 3192: 'Acme', 3194: '10', 3195: '1', 3196: '4' };
+        const { markdown, report } = await run(richFetcher({ status: 200, body: { errno: 0, options: Object.entries(sent).map(([optionid, value]) => ({ optionid: Number(optionid), value })) } }));
+        for (const line of ['面试类别**：技术电面、Onsite', '综合评价**：★★★☆☆', '你还在这家公司吗**：ExEmployee, quitted 3-12months ago', '你身边政治斗争如何**：Severe political battles', '大部分同事上班状态**：Reasonable work ethics', 'H1B类型**：Regular', 'H1B财政年度**：2019', 'H1B生效方式**：海外签证Consular Processing', 'H1B是否被批（拿到结果后来更新）**：Approved', 'USCIS Service Center**：Texas', '车品牌**：Acme', '车年份**：2019', '车品牌国家**：欧洲车', '车体类型**：SUV'])
+            expect(markdown).toContain(`- **${line}`);
+        expect(report.complete).toBe(true);
+    });
+
+    test('an entry the site keeps locked is left out and reported', async () => {
+        const { markdown, report } = await run(richFetcher({ status: 200, body: { errno: 0, options: [{ optionid: 3121, value: '123456' }, { optionid: 3124, value: 'L1' }] } }));
+        expect(markdown).toContain('- **级别/title**：L1\n- **base salary 一年工资**：需在网站上解锁');
+        expect(markdown).not.toContain('123456');
+        expect(report).toMatchObject({ complete: false, missing: [{ part: 'locked options', count: 1 }] });
+    });
+
     test('every two requests of one export are apart by the page delay, whatever they ask for', async () => {
         const profile = structuredClone(acres);
         profile.api.page_delay = { min_ms: 40, max_ms: 40, jitter: 0 };

@@ -347,6 +347,7 @@ template = "*评分 {author} +{score} {content}*  "
 # One entry of the thread's form
 [option]
 template = "- **{label}**：{value}"
+locked   = "需在网站上解锁" # In place of an entry the site shows only after unlocking it
 
 # Shown under a post when some of its nested replies could not be fetched.
 # Variables: {missing}, {reason}
@@ -383,9 +384,9 @@ batch_item = "{id} - {title}"
 batch      = "{site}-{type}-{tagname}-{date}"
 
 # ─── Thread form ─────────────────────────────────────────────────────
-# Names of the form entries of interview threads, by the ids the API sends, in the
-# order the site shows them. `values` names coded answers; without it the answer is
-# free text. An id or code that is not here is exported as sent and reported.
+# Names of the form entries of threads, by the ids the API sends, in the order the
+# site shows them. `values` names coded answers; without it the answer is
+# free text. `locked` leaves the answer out. An id or code that is not here is exported as sent and reported.
 
 [[options]]
 id = "3086"
@@ -464,3 +465,266 @@ label = "公司名称"
 id = "3109"
 label = "应届or在职跳槽"
 values = { 1 = "应届毕业生", 2 = "在职跳槽", 3 = "其他" }
+
+# Offer and salary threads. The site shows a `locked` entry only after unlocking it.
+
+[[options]]
+id = "3171"
+label = "部门"
+
+[[options]]
+id = "3142"
+label = "岗位类别"
+values = { 1 = "IC (Individual Contributor 技术岗，不管人)", 2 = "TLM (Tech Lead Manager仅少数公司有)", 3 = "Manager", 4 = "Director", 5 = "Sr Director", 6 = "VP", 7 = "SVP", 8 = "CXO", 10 = "Other" }
+
+[[options]]
+id = "3124"
+label = "级别/title"
+
+[[options]]
+id = "3141"
+label = "级别的数字Level"
+
+[[options]]
+id = "3121"
+label = "base salary 一年工资"
+locked = true
+
+[[options]]
+id = "3123"
+label = "年终奖金Yearly Perf Bonus"
+locked = true
+
+[[options]]
+id = "3122"
+label = "Equity(RSU/Option)总价值(通常给四年的)"
+locked = true
+
+[[options]]
+id = "3214"
+label = "Equity种类"
+values = { 1 = "RSU", 2 = "Option", 3 = "None", 4 = "Other" }
+
+[[options]]
+id = "3136"
+label = "Equity Vesting schedule"
+
+[[options]]
+id = "3125"
+label = "签字费sign on bonus第一年"
+locked = true
+
+[[options]]
+id = "3225"
+label = "签字费sign on bonus第二年"
+
+[[options]]
+id = "3126"
+label = "搬家费 relocation"
+
+[[options]]
+id = "3129"
+label = "打算去嘛"
+values = { 1 = "去", 2 = "不去", 3 = "不确定" }
+
+[[options]]
+id = "3235"
+label = "目前所在地区"
+values = { 1 = "BayArea", 2 = "Greater Seattle Area", 3 = "Greater New York Area", 4 = "Greater Boston Area", 5 = "Texas", 6 = "Southern California", 7 = "Pittsburgh", 8 = "Chicago", 9 = "DC", 10 = "美国其他地区" }
+
+# Company reviews
+
+[[options]]
+id = "3174"
+label = "综合评价"
+values = { 1 = "★☆☆☆☆", 2 = "★★☆☆☆", 3 = "★★★☆☆", 4 = "★★★★☆", 5 = "★★★★★" }
+
+[[options]]
+id = "3159"
+label = "在这家公司工作了多久"
+values = { 1 = "<3months", 2 = "3-6months", 3 = "6months-1year", 4 = "1-2years", 5 = "3-5years", 6 = "5-10years", 7 = ">10years" }
+
+[[options]]
+id = "3172"
+label = "你还在这家公司吗"
+values = { 1 = "Current Employee, no plan about leaving in the next year", 2 = "Current Employee, plan to quit in the next year", 3 = "ExEmployee, quitted < 3months ago", 4 = "ExEmployee, quitted 3-12months ago", 5 = "ExEmployee, quitted >1year ago", 6 = "Intern/Not Full time employee" }
+
+[[options]]
+id = "3165"
+label = "你对公司商业前景有信心吗"
+values = { 1 = "Yes", 2 = "No", 3 = "Not sure" }
+
+[[options]]
+id = "3164"
+label = "你觉得有清晰的发展空间吗"
+values = { 1 = "Yes", 2 = "No" }
+
+[[options]]
+id = "3162"
+label = "WLB-平均每周工作多久"
+values = { 1 = "<10 hours", 2 = "10-20hours", 3 = "20-30hours", 4 = "30-40hours", 5 = "40-50hours", 6 = "50-60hours", 7 = "60-80hours", 8 = ">80hours" }
+
+[[options]]
+id = "3160"
+label = "上次refresh多少钱"
+values = { 1 = "NA", 2 = "<$10k", 3 = "$10-20k", 4 = "$20-30k", 5 = "$30-50k", 6 = "$50-100k", 7 = "$100-250k", 8 = "$250-500k", 9 = "$500k-1m", 10 = ">$1m" }
+
+[[options]]
+id = "3161"
+label = "公司食堂"
+values = { 1 = "No free food, no easy access to paid food", 2 = "No free food, paid options ok", 3 = "Free food, barely edible", 4 = "Free food, is ok", 5 = "Free food, great" }
+
+[[options]]
+id = "3163"
+label = "人员流动-你的director组内最近半年有多少人离职"
+values = { 1 = "0%", 2 = "<5%", 3 = "5-10%", 4 = "10-20%", 5 = ">20%", 6 = "Not sure" }
+
+[[options]]
+id = "3168"
+label = "周围做决定的人一般是谁"
+values = { 1 = "Engineer", 2 = "PM", 3 = "Business partner", 4 = "Operations", 5 = "Designer", 6 = "Other" }
+
+[[options]]
+id = "3167"
+label = "大部分同事上班状态"
+values = { 1 = "Rest and vest", 2 = "Reasonable work ethics, not killing themselves over work", 3 = "Hardworking, burn the midnight oil if necessary", 4 = "Killing themselves over work" }
+
+[[options]]
+id = "3166"
+label = "你身边政治斗争如何"
+values = { 1 = "Barely any", 2 = "Some, but tolerable", 3 = "Severe political battles", 4 = "Fight all day, impossible to work" }
+
+[[options]]
+id = "3175"
+label = "当初为什么选择来这家公司？"
+
+[[options]]
+id = "3176"
+label = "如果已经离开这家公司，为什么选择离开？"
+
+[[options]]
+id = "3130"
+label = "具体工作，组，tech stack等"
+
+[[options]]
+id = "3169"
+label = "最满意的是什么"
+
+[[options]]
+id = "3170"
+label = "最不满意的是什么"
+
+[[options]]
+id = "3131"
+label = "你对这份工作最看重什么"
+
+[[options]]
+id = "3132"
+label = "绿卡政策"
+
+[[options]]
+id = "3197"
+label = "H1B政策"
+
+[[options]]
+id = "3371"
+label = "被pip原因"
+
+# Coding questions of an interview
+
+[[options]]
+id = "3283"
+label = "第一题Leetcode题号"
+
+[[options]]
+id = "3284"
+label = "第二题Leetcode题号"
+
+# H1B reports
+
+[[options]]
+id = "3180"
+label = "H1B类型"
+values = { 1 = "Regular", 2 = "Advanced", 3 = "Transfer" }
+
+[[options]]
+id = "3181"
+label = "第几次抽签"
+values = { 1 = "第一次⭐", 2 = "第二次⭐⭐", 3 = "第三次⭐⭐⭐", 4 = "第四次及以上⭐⭐⭐⭐" }
+
+[[options]]
+id = "3183"
+label = "H1B最早通知方式"
+values = { 1 = "公司HR", 2 = "律师事务所", 3 = "SEVP状态", 4 = "学校内部", 5 = "支票被存" }
+
+[[options]]
+id = "3187"
+label = "H1B结果通知时间"
+
+[[options]]
+id = "3188"
+label = "H1B财政年度"
+values = { 6 = "2016", 7 = "2017", 8 = "2018", 9 = "2019", 10 = "2020", 11 = "2021", 12 = "2022", 13 = "2023", 14 = "2024", 15 = "2025", 16 = "2026", 17 = "2027" }
+
+[[options]]
+id = "3190"
+label = "H1B抽签结果"
+values = { 1 = "抽中✅", 2 = "没中❌" }
+
+[[options]]
+id = "3202"
+label = "H1B是否被批（拿到结果后来更新）"
+values = { 1 = "Approved", 2 = "Rejected" }
+
+[[options]]
+id = "3201"
+label = "H1B批准/拒绝通知时间"
+
+[[options]]
+id = "3213"
+label = "H1B申请的专业名称"
+
+[[options]]
+id = "3189"
+label = "H1B生效方式"
+values = { 1 = "美国境内Change of status", 2 = "海外签证Consular Processing" }
+
+[[options]]
+id = "3182"
+label = "H1B申请方式"
+values = { 1 = "DIY", 2 = "公司指定律师", 3 = "自己找的律师" }
+
+[[options]]
+id = "3184"
+label = "公司规模"
+values = { 1 = "大型公司（2000人以上）", 2 = "中型公司（200人以上）", 3 = "小型公司（10人以上）", 4 = "创业公司（不到10人）" }
+
+[[options]]
+id = "3191"
+label = "USCIS Service Center"
+values = { 1 = "Vermont Service Center", 2 = "California Service Center", 3 = "Nebraska Service Center", 4 = "Texas Service Center", 5 = "Potomac Service Center", 6 = "Not Sure" }
+
+# Cars
+
+[[options]]
+id = "3192"
+label = "车品牌"
+
+[[options]]
+id = "3195"
+label = "车品牌国家"
+values = { 1 = "欧洲车", 2 = "美国车", 3 = "日本车", 4 = "韩国车", 5 = "中国车", 6 = "其他" }
+
+[[options]]
+id = "3193"
+label = "车型"
+
+[[options]]
+id = "3194"
+label = "车年份"
+values = { 1 = "早于2010", 2 = "2011", 3 = "2012", 4 = "2013", 5 = "2014", 6 = "2015", 7 = "2016", 8 = "2017", 9 = "2018", 10 = "2019", 11 = "2020", 12 = "2021", 13 = "2022", 14 = "2023", 15 = "2024", 16 = "2025", 17 = "2026", 18 = "2027" }
+
+[[options]]
+id = "3196"
+label = "车体类型"
+values = { 1 = "Sedan", 2 = "Coupe", 3 = "Crossover", 4 = "SUV", 5 = "Minivan/van", 6 = "Track", 7 = "Convertible", 8 = "Wagon", 9 = "other" }
