@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ConfigError, deepFreeze, filenameSchema, normalizeProfile, runtimeOverrideSchema, templateBlockSchema, watchOverrideSchema, type AdapterConfig } from './schema';
+import { ConfigError, deepFreeze, filenameSchema, normalizeProfile, optionBlockSchema, runtimeOverrideSchema, templateBlockSchema, watchOverrideSchema, type AdapterConfig } from './schema';
 
 /** Deliberately limited: endpoint/route/layout updates belong to reviewed profiles. */
 export const profileOverrideSchema = z.strictObject({
@@ -7,7 +7,7 @@ export const profileOverrideSchema = z.strictObject({
     document: templateBlockSchema.optional(), frontmatter: templateBlockSchema.optional(),
     comment: templateBlockSchema.optional(), comments_header: templateBlockSchema.optional(),
     reply: templateBlockSchema.optional(), replies_gap: templateBlockSchema.optional(),
-    reply_to: templateBlockSchema.optional(), option: templateBlockSchema.optional(), rating: templateBlockSchema.optional(),
+    reply_to: templateBlockSchema.optional(), option: optionBlockSchema.optional(), rating: templateBlockSchema.optional(),
     supplement: templateBlockSchema.optional(),
     filename: filenameSchema.partial().optional(),
     runtime: runtimeOverrideSchema.optional(),

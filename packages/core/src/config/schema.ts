@@ -86,6 +86,8 @@ export const watchOverrideSchema = z.strictObject({
 });
 const bodyVars = ['title', 'author', 'posted_at', 'updated_at', 'downloaded_at', 'url', 'views', 'replies', 'favorites', 'frontmatter', 'date', 'content', 'comments', 'index', 'delimiter', 'count', 'nested', 'missing', 'reason', 'score', 'id', 'reply_to', 'stats', 'label', 'value'];
 export const templateBlockSchema = z.strictObject({ template: template(bodyVars) });
+/** `locked` is written in place of an answer the site shows only after unlocking it. */
+export const optionBlockSchema = templateBlockSchema.extend({ locked: text.optional() });
 const endpoint = template(['base_url', 'topic_id', 'thread_id', 'post_id', 'page', 'page_size', 'order', 'children']);
 export const profileSchema = z.strictObject({
     schema_version: z.literal(1),
@@ -133,9 +135,9 @@ export const profileSchema = z.strictObject({
     frontmatter: templateBlockSchema.optional(), document: templateBlockSchema.optional(), comment: templateBlockSchema.optional(), comments_header: templateBlockSchema.optional(),
     reply: templateBlockSchema.optional(), replies_gap: templateBlockSchema.optional(),
     /** forum-json: whom a nested reply answers, one line per form field, one line of ratings. */
-    reply_to: templateBlockSchema.optional(), option: templateBlockSchema.optional(), rating: templateBlockSchema.optional(),
+    reply_to: templateBlockSchema.optional(), option: optionBlockSchema.optional(), rating: templateBlockSchema.optional(),
     /** forum-json: names of the form fields and of their coded values, by the ids the API sends. */
-    options: z.array(z.strictObject({ id: text, label: text, values: z.record(z.string(), text).optional() })).optional(),
+    options: z.array(z.strictObject({ id: text, label: text, locked: z.boolean().optional(), values: z.record(z.string(), text).optional() })).optional(),
     /** v2ex-api: one supplement (附言) under the topic body. */
     supplement: templateBlockSchema.optional(),
     /** How a later export updates a saved file: how posts start and which lines change by themselves. Lines are matched without quote marks. */
