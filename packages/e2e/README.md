@@ -49,7 +49,17 @@ The Discourse suite covers raw-page joining, Discourse-only syntax (uploads, quo
 
 Data-centre IPs (GitHub-hosted runners, cloud sandboxes) get bot-protection pages ("请稍候…" / "Just a moment…", HTTP 403) from www.1point3acres.com and LINUX DO. US Card Forum often lets the browser load pages but challenges its data requests, and sometimes the pages too: page-only checks then still run, and data checks skip with that reason. 1Point3Acres' API still answers, so its API checks run. Everything that's challenged is **skipped** with that reason, never bypassed: the test browser keeps its own user agent, which says HeadlessChrome.
 
-To cover what is skipped, run the checks by hand on a computer whose network the sites accept, in Playwright's own logged-out browser (command below). Do not register that computer as a runner of this repository: GitHub says self-hosted runners [should almost never be used for public repositories](https://docs.github.com/en/actions/reference/security/secure-use), because anyone can open a pull request that runs code on them.
+A home network does not lift this for the browser checks. Run once on a home Mac (2026-12-25, logged out, Playwright's own browser):
+
+| Site | Without a browser (API, CLI) | In the browser |
+|---|---|---|
+| 1Point3Acres | passed | refused (HTTP 403) |
+| US Card Forum | passed | refused (HTTP 403) |
+| Reddit | refused (HTTP 403) | refused (HTTP 403) |
+
+So a run by hand on your own computer (command below) adds the CLI check for US Card Forum. The userscript's buttons on these three sites are covered by the fixtures only; to see them on the real pages, install the userscript in the browser you normally use and try them there.
+
+Do not register your computer as a runner of this repository: GitHub says self-hosted runners [should almost never be used for public repositories](https://docs.github.com/en/actions/reference/security/secure-use), because anyone can open a pull request that runs code on them.
 
 Repository variables, for a private copy with its own runner:
 
