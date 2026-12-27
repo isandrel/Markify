@@ -13,7 +13,7 @@ aliases = ["1point3acres"]
 
 [activation]
 matches = ["https://www.1point3acres.com/home/*", "https://www.1point3acres.com/bbs/thread-*", "https://instant.1point3acres.com/thread/*"]
-connect = ["api.1point3acres.com"]
+connect = ["api.1point3acres.com", "trpc.1point3acres.com"]
 
 [[routes]]
 name = "discover"
@@ -92,6 +92,26 @@ batch_max_ms = 6000
 # Texts of the site's human-check page. Meeting one stops the export and the batch.
 [http]
 challenge_markers = ["请稍候", "Just a moment", "cf-challenge", "人机验证"]
+
+# Threads the signed-in reader has answered (我的帖子 → 回复), marked on every list. Opening a list
+# asks for the reader's number and the newest 20 replies at most every `refresh_minutes`; pages
+# after the first are read until a known reply shows up. `input` is JSON: {"json":{"uid":…,"cursor":…}}.
+[replies]
+account_endpoint = "https://trpc.1point3acres.com/trpc/user.me"
+account_field    = "result.data.json.uid"
+list_endpoint    = "https://trpc.1point3acres.com/trpc/threadList.getUserPosts?input=%7B%22json%22%3A%7B%22uid%22%3A{account}%2C%22cursor%22%3A{cursor}%7D%7D"
+items            = "result.data.json.data"
+next_cursor      = "result.data.json.cursor"
+first_cursor     = "0"
+text_format      = "bbcode"
+reply_url        = "{base_url}/home/post/{id}"
+page_size        = 20
+
+[replies.fields]
+thread_id = "tid"
+id        = "pid"
+text      = "message_bbcode"
+date      = "dateline"
 
 [batch]
 label_selector = "main h1"

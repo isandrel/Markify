@@ -15,6 +15,8 @@ export interface RepliesState {
     account?: string;
     /** Newest first. */
     replies: OwnReply[];
+    /** What the replies were read with. After a change of these settings they are read anew. */
+    basis?: string;
     /** Why the last round failed. */
     error?: { code: string; message: string };
 }
@@ -27,9 +29,15 @@ export interface RepliesHost {
 }
 
 export function repliesDue(state: RepliesState, config: RepliesConfig, now: number): boolean {
+    if (!state.checkedAt) return true;
+    // Settings changed: at once, unless the last round failed.
+    if (!state.error && state.basis !== basisOf(config)) return true;
     const minutes = state.error && stopsBatch(state.error) ? config.retry_minutes : config.refresh_minutes;
-    return !state.checkedAt || now - Date.parse(state.checkedAt) >= minutes * 60_000;
+    return now - Date.parse(state.checkedAt) >= minutes * 60_000;
 }
+
+/** The settings that decide what is read and kept. */
+const basisOf = (config: RepliesConfig): string => `${config.max_pages} pages, ${config.excerpt_length} characters`;
 
 /** What was just read replaces what was known of the same time, so replies deleted or edited since follow; older ones stay. */
 export function mergeReplies(known: readonly OwnReply[], read: readonly OwnReply[]): OwnReply[] {
@@ -46,9 +54,11 @@ export async function refreshReplies(profile: AdapterConfig, host: RepliesHost):
     // Written first, so a reload or another tab does not repeat the round.
     await host.store({ ...state, checkedAt });
     try {
-        const answer = await fetchOwnReplies(host.fetcher, profile, { account: state.account, ids: new Set(state.replies.map(reply => reply.id)) });
-        const known = answer.account === state.account ? state.replies : [];
-        await host.store(answer.signedOut ? { checkedAt, replies: [] } : { checkedAt, account: answer.account, replies: mergeReplies(known, answer.replies) });
+        const basis = basisOf(profile.replies!);
+        const usable = state.basis === basis ? state.replies : [];
+        const answer = await fetchOwnReplies(host.fetcher, profile, { account: state.account, ids: new Set(usable.map(reply => reply.id)) });
+        const known = answer.account === state.account ? usable : [];
+        await host.store(answer.signedOut ? { checkedAt, basis, replies: [] } : { checkedAt, basis, account: answer.account, replies: mergeReplies(known, answer.replies) });
         return true;
     } catch (error) {
         const code = String((error as { code?: unknown }).code ?? 'FAILED');

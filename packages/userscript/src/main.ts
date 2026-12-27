@@ -22,7 +22,7 @@ import {
     formatMessage,
     logger,
 } from '@markify/core';
-import type { AdapterConfig, ConvertResult, ExportReport, FilenameContext, SiteMetadata } from '@markify/core';
+import type { AdapterConfig, ConvertResult, ExportReport, FilenameContext, RepliesConfig, SiteMetadata } from '@markify/core';
 import type { DelayConfig } from '@markify/core/utils/http';
 import { showSettings } from './settings';
 import { showHistory } from './history-page';
@@ -126,7 +126,7 @@ async function activateRoute(route: ActiveRoute | null): Promise<void> {
             title: pkg?.package?.strings?.app_title_batch || 'Markify Batch Download',
             timeout: notifications?.timeouts?.long || 5000,
         }),
-        marks: profile.replies?.enabled ? replyMarks(profile.site.id) : undefined,
+        marks: profile.replies?.enabled ? replyMarks(profile.site.id, profile.replies) : undefined,
     });
     if (generation !== routeGeneration) { manager.destroy(); return; }
     activeBatchManager = manager;
@@ -140,9 +140,9 @@ const storeReplies = async (siteId: string, state: RepliesState | undefined): Pr
 };
 
 /** The marks of threads the reader answered, from what this device knows. */
-function replyMarks(siteId: string): ReplyMarks {
+function replyMarks(siteId: string, config: RepliesConfig): ReplyMarks {
     return new ReplyMarks({
-        document, load: async () => repliesByThread((await loadReplies(siteId)).replies), look: ui.ui.replies,
+        document, load: async () => repliesByThread((await loadReplies(siteId)).replies), config, look: ui.ui.replies,
         colors: { background: theme.colors.surface, text: theme.colors.text_primary, muted: theme.colors.text_muted, link: theme.colors.text_secondary },
         zIndex: ui.ui.position.z_index + 1, fontFamily: ui.ui.style.font_family,
     });

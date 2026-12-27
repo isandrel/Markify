@@ -114,7 +114,7 @@ list_endpoint    = "{base_url}/user_actions.json?username={account}&filter=5&off
 items            = "user_actions"
 text_format      = "html"
 reply_url        = "{base_url}/t/{thread_id}/{number}"
-page_size        = 30
+page_size        = 60
 
 [replies.fields]
 thread_id = "topic_id"

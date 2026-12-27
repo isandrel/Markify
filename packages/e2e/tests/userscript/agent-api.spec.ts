@@ -6,7 +6,7 @@
 import type { Page } from '@playwright/test';
 import { parse as parseYaml } from 'yaml';
 import { test, expect, type MarkifyBrowser } from '../../support/harness';
-import { LINUXDO, P3A, P3A_API, discoverFeed } from '../../fixtures';
+import { LINUXDO, P3A, P3A_API, discoverFeed, p3aReplies } from '../../fixtures';
 
 const TOKEN = `mfy_${'ab'.repeat(16)}`;
 const KEY = 'markify_agent_api_v1';
@@ -77,9 +77,12 @@ test.describe('AI console API (window.markify)', () => {
         await markify.open(`${P3A}/home/discover/38`);
         await expect.poll(() => page.locator('.markify-batch-checkbox').count()).toBe(20);
 
+        await expect(page.locator('.markify-reply-indicator')).toHaveCount(2);
         const { value: listing } = await agent(page, TOKEN, 'list');
         expect(listing.items.map((item: { id: string }) => item.id)).toEqual(discoverFeed[1]);
-        expect(listing.items[1]).toEqual({ id: '1002', title: 'Visa timeline 2026', url: `${P3A}/home/thread/1002`, downloaded: true });
+        expect(listing.items[1]).toEqual({ id: '1002', title: 'Visa timeline 2026', url: `${P3A}/home/thread/1002`, downloaded: true, replied: true });
+        const { value: own } = await agent(page, TOKEN, 'replies');
+        expect(own.items[1]).toMatchObject({ threadId: '1002', text: p3aReplies[1].text, url: `${P3A}/home/post/${p3aReplies[1].pid}` });
         expect((await agent(page, TOKEN, 'history')).value.items.map((item: { id: string }) => item.id)).toEqual(['1002']);
 
         let result: Awaited<ReturnType<typeof agent>> | undefined;

@@ -11,7 +11,7 @@
  */
 import { applyFilenameTemplate } from '@markify/core';
 import type { AdapterConfig } from '@markify/core';
-import type { UserOverrides } from '@markify/core/config';
+import { repliesLimits, type UserOverrides } from '@markify/core/config';
 import { DIALOG_STYLE as STYLE, escape, mountDialog, t } from './dialog';
 import { isHistoryBackup } from './utils/download-history';
 
@@ -51,8 +51,19 @@ const L = {
     thisSite: t('this page', '当前页面'),
     enabled: t('Enable Markify on this site', '在此站点启用 Markify'),
     enabledHint: t('Off: no buttons or checkboxes here until you turn it back on (the menu stays).', '关闭后此站点不显示按钮和复选框（菜单仍可用）。'),
-    replies: t('Mark threads I replied to', '标出我回复过的帖子'),
-    repliesHint: t('Lists show 💬 on them; hover or tap it to read your replies. They are read from the site and kept on this device only.', '列表上显示 💬，悬停或点一下可看你的回复。内容从网站读取，只保存在这台设备上。'),
+    replies: t('Threads I replied to', '我回复过的帖子'),
+    repliesOn: t('Mark them on lists', '在列表上标出'),
+    on: t('On', '开'),
+    off: t('Off', '关'),
+    repliesIcon: t('Mark', '标记图标'),
+    repliesNumbers: {
+        max_shown: t('Replies shown on the card', '卡片上显示几条回复'),
+        refresh_minutes: t('Read again after (minutes)', '隔多久重新读取（分钟）'),
+        retry_minutes: t('Wait after a rate limit (minutes)', '被限流后等多久（分钟）'),
+        max_pages: t('Pages read the first time', '首次读取几页'),
+        excerpt_length: t('Characters kept per reply', '每条回复保留多少字'),
+    } satisfies Record<keyof typeof repliesLimits, string>,
+    repliesHint: t('Hover or tap the mark to read your replies. They are read from the site and kept on this device only.', '悬停或点一下标记可看你的回复。内容从网站读取，只保存在这台设备上。'),
     filenames: t('File names', '文件名'),
     single: t('Single thread', '单个帖子'),
     batchItem: t('File inside a ZIP', 'ZIP 内的文件'),
@@ -128,9 +139,23 @@ export async function showSettings(host: SettingsHost): Promise<void> {
             if (global !== undefined && global !== '') return String(global);
             return String(fromProfile(profileOf(id)!) ?? '');
         }
-        const values = [...new Set(profiles.map(profile => String(fromProfile(profile) ?? '')))];
+        // A site without the feature has no say in its default.
+        const values = [...new Set(profiles.map(fromProfile).filter(value => value !== undefined).map(String))];
         return values.length === 1 ? values[0] : t('each site\'s default', '各站点默认值');
     };
+
+    function repliesSection(own: Layer): string {
+        const fallback = (key: keyof typeof repliesLimits | 'enabled' | 'icon') => inherited(scope, l => l.replies?.[key], p => p.replies?.[key]);
+        const placeholder = (value: string) => escape(`${L.inherit} ${value}`);
+        const [state, names] = [fallback('enabled'), { true: L.on, false: L.off } as Record<string, string>];
+        const enabled = names[state] ?? state;
+        const option = (value: string, label: string) => `<option value="${value}" ${String(own.enabled ?? '') === value ? 'selected' : ''}>${escape(label)}</option>`;
+        return `<section><h3>${L.replies}</h3><p class="hint">${L.repliesHint}</p>
+            <label class="row"><span>${L.repliesOn}</span><select data-field="replies.enabled" data-type="boolean">${option('', `${L.inherit} ${enabled}`)}${option('true', L.on)}${option('false', L.off)}</select></label>
+            <label class="row"><span>${L.repliesIcon}</span><input type="text" data-field="replies.icon" value="${escape(own.icon)}" placeholder="${placeholder(fallback('icon'))}"></label>
+            ${(Object.keys(repliesLimits) as (keyof typeof repliesLimits)[]).map(key => `<label class="row"><span>${L.repliesNumbers[key]}</span><input type="number" step="1" min="${repliesLimits[key].min}" max="${repliesLimits[key].max}"
+                data-field="replies.${key}" data-type="number" value="${escape(own[key])}" placeholder="${placeholder(fallback(key))}"></label>`).join('')}</section>`;
+    }
 
     async function render(): Promise<void> {
         const layer = layerOf(scope);
@@ -155,6 +180,7 @@ export async function showSettings(host: SettingsHost): Promise<void> {
 
         const fallbackMs = inherited(scope, l => l.runtime?.timeout_ms, p => p.runtime.timeout_ms);
         const timeoutFallback = /^\d+$/.test(fallbackMs) ? String(Number(fallbackMs) / 1000) : fallbackMs;
+        const replies = !scope || profile?.replies ? repliesSection(layer.replies ?? {}) : '';
         const siteCount = scope ? history.filter(entry => entry.site === scope).length : undefined;
         root.innerHTML = `<style>${STYLE}</style>
             <div class="overlay" part="overlay"><div class="panel" role="dialog" aria-modal="true" aria-label="${escape(L.title)}">
@@ -167,14 +193,13 @@ export async function showSettings(host: SettingsHost): Promise<void> {
             </header>
             <main>
                 ${scope ? `<section><label class="check"><input type="checkbox" data-field="enabled" ${layer.enabled === false ? '' : 'checked'}> ${L.enabled}</label>
-                    <p class="hint">${L.enabledHint}</p>
-                    ${profile?.replies ? `<label class="check"><input type="checkbox" data-field="replies.enabled" ${layer.replies?.enabled === false ? '' : 'checked'}> ${L.replies}</label>
-                    <p class="hint">${L.repliesHint}</p>` : ''}</section>` : ''}
+                    <p class="hint">${L.enabledHint}</p></section>` : ''}
                 <section><h3>${L.filenames}</h3>${filenameRows}</section>
                 <section><h3>${L.network}</h3>
                     <label class="row"><span>${L.timeout}</span><input type="number" min="1" max="120" step="1" data-field="runtime.timeout_ms"
                         value="${layer.runtime?.timeout_ms ? layer.runtime.timeout_ms / 1000 : ''}" placeholder="${escape(`${L.inherit} ${timeoutFallback}`)}"></label>
                 </section>
+                ${replies}
                 ${scope ? `<section><h3>${L.agent}</h3><p class="hint" data-status="agent">${agentOn ? L.agentOn : L.agentOff}</p>
                     <div class="buttons"><button data-action="agent-copy">${L.agentCopy}</button>${agentOn ? `<button class="danger" data-action="agent-revoke">${L.agentRevoke}</button>` : ''}</div></section>` : ''}
                 <section><h3>${L.history}</h3><p class="hint" data-status="history">${L.historyCount(history.length, siteCount)}</p>
@@ -196,9 +221,11 @@ export async function showSettings(host: SettingsHost): Promise<void> {
     /** Copies the form into the draft layer of the current scope. */
     function collect(): void {
         const layer = layerOf(scope);
-        for (const input of Array.from(root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-field]'))) {
+        for (const input of Array.from(root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('[data-field]'))) {
             const [group, key] = input.dataset.field!.split('.');
             let value: unknown = input instanceof HTMLInputElement && input.type === 'checkbox' ? (input.checked ? undefined : false) : input.value.trim();
+            if (value !== '' && input.dataset.type === 'number') value = Number(value);
+            if (value !== '' && input.dataset.type === 'boolean') value = value === 'true';
             if (group === 'runtime' && value !== '') value = Math.round(Number(value) * 1000);
             if (key) layer[group] = { ...(layer[group] ?? {}), [key]: value };
             else layer[group] = value;
