@@ -25,10 +25,9 @@ downloaded_tooltip = "Already downloaded"
 font_size          = "16px"
 font_size_title    = "1.2em"
 
-# Threads the reader has answered: the mark on a listing row and the card with the replies
+# The card with the reader's replies in a thread. The mark, the number of replies and how often
+# they are read are settings: `[replies]` of a site's profile, or the settings page.
 [ui.replies]
-icon           = "💬"
-max_shown      = 3       # Newest replies on the card; the rest are counted
 width          = "340px"
 open_delay_ms  = 120     # Hovering this long opens the card
 close_delay_ms = 250     # Time to move the pointer from the mark into the card

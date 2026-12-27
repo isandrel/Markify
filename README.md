@@ -66,12 +66,24 @@ A human check or rate limit stops the export. Markify does not get past either; 
 
 ### Threads you replied to
 
-On US Card Forum, LINUX DO and Reddit, every list Markify puts checkboxes on (boards, tags, search, bookmarks, feeds) also shows 💬 on the threads you have replied to, with the number of replies when there are several. It works for threads you never opened or downloaded in this browser, and for replies written on another device.
+On 1Point3Acres, US Card Forum, LINUX DO and Reddit, every list Markify puts checkboxes on (boards, tags, search, favorites, bookmarks, feeds) also shows 💬 on the threads you have replied to, with the number of replies when there are several. It works for threads you never opened or downloaded in this browser, and for replies written on another device.
 
-- **See your replies**: hover the mark, tap it, or move to it with Tab. The card shows your three newest replies there, when you wrote them, and a link to each. A click or tap keeps it open; Escape or a click elsewhere closes it.
-- **Where it comes from**: the site's own list of your replies, not the threads. Opening a list asks for it at most every 10 minutes: one request for your name and one for your newest replies. The first time it reads up to five pages (three on Reddit), so very old replies may not be marked.
-- **What is kept**: the date, the link and the first 300 characters of each reply, in the userscript's storage on this device. Nothing is sent anywhere.
-- **Turn it off** per site in **⚙️ Settings**; what was read is then removed. After a rate limit or human check it waits two hours.
+- **See your replies**: hover the mark, tap it, or move to it with Tab. The card shows your newest replies there (three, unless you change it), when you wrote them, and a link to each. A click or tap keeps it open; Escape or a click elsewhere closes it.
+- **Where it comes from**: the site's own list of your replies, not the threads. Opening a list asks for it at most every 10 minutes: one request for who you are and one for your newest replies. The first time it reads up to five pages (three on Reddit), so very old replies may not be marked; raise the number of pages to reach further back.
+- **What is kept**: the date, the link and the beginning of each reply (300 characters by default), in the userscript's storage on this device. Nothing is sent anywhere.
+- **Settings**: **⚙️ Settings → Threads I replied to**, for all sites or for one. A site's own value wins; an empty field uses the default.
+
+| Setting | Default | Range |
+| --- | --- | --- |
+| Mark them on lists (off also removes what was read) | on | |
+| Mark: an emoji or a few letters | 💬 | up to 8 characters |
+| Replies shown on the card | 3 | 1 to 50 |
+| Read again after | 10 minutes | 5 to 1440 |
+| Wait after a rate limit or human check | 120 minutes | 5 to 1440 |
+| Pages read the first time | 5 (Reddit 3) | 1 to 50 |
+| Characters kept per reply | 300 | 20 to 2000 |
+
+Changing the pages or characters reads your replies again.
 
 ## For AI agents: `window.markify`
 

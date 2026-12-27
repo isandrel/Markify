@@ -65,6 +65,26 @@ test.describe('settings page', () => {
         expect(markify.store.get(KEY)).toEqual({ schema_version: 1, global: {}, sites: {} });
     });
 
+    test('replies: set for all sites, changed for one; sites without the feature have no such section', async ({ markify, page }, info) => {
+        await markify.open(`${P3A}/home/thread/1002`);
+        await openSettings(markify, page);
+        const scope = page.locator('#markify-settings [data-action="scope"]');
+        await scope.selectOption('');
+        await expect(field(page, 'replies.max_shown')).toHaveAttribute('placeholder', 'Empty = use 3');
+        await field(page, 'replies.max_shown').fill('10');
+        await field(page, 'replies.enabled').selectOption('false');
+        await scope.selectOption('v2ex');
+        await expect(field(page, 'replies.max_shown')).toHaveCount(0);
+        await scope.selectOption('1point3acres');
+        await expect(field(page, 'replies.max_shown')).toHaveAttribute('placeholder', 'Empty = use 10');
+        await expect(field(page, 'replies.enabled').locator('option').first()).toHaveText('Empty = use Off');
+        await field(page, 'replies.enabled').selectOption('true');
+        await field(page, 'replies.max_shown').scrollIntoViewIfNeeded();
+        await info.attach('replies-settings', { body: await page.screenshot(), contentType: 'image/png' });
+        await saveAndReload(markify, page);
+        expect(markify.store.get(KEY)).toEqual({ schema_version: 1, global: { replies: { enabled: false, max_shown: 10 } }, sites: { '1point3acres': { replies: { enabled: true } } } });
+    });
+
     test('invalid values are explained in place and nothing is stored', async ({ markify, page }) => {
         await markify.open(`${P3A}/home/thread/1002`);
         await openSettings(markify, page);

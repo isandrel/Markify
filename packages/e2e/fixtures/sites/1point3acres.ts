@@ -10,6 +10,8 @@ import { EPOCH, html, json, page, type FakeResponse, type FakeSite } from '../ty
 export const P3A = 'https://www.1point3acres.com';
 export const P3A_INSTANT = 'https://instant.1point3acres.com';
 export const P3A_API = 'https://api.1point3acres.com';
+/** Where the site keeps the reader's profile and own replies. */
+export const P3A_TRPC = 'https://trpc.1point3acres.com';
 
 export interface P3AThread {
     subject: string;
@@ -241,6 +243,26 @@ export function p3aPost(threadId: string, index: number) {
     };
 }
 
+/** The signed-in reader's own replies, newest first, with what a reader sees of each. */
+export const P3A_READER = 7;
+export const p3aReplies = [
+    { tid: 1001, pid: 5003, message_bbcode: '[quote]alice: which team?[/quote]It worked on the [b]second[/b] try.', text: 'It worked on the second try.', minutes: 300 },
+    { tid: 1002, pid: 5002, message_bbcode: '感谢楼主，邮件已发', text: '感谢楼主，邮件已发', minutes: 200 },
+    { tid: 1001, pid: 5001, message_bbcode: 'Following [attach]12[/attach]', text: 'Following', minutes: 100 },
+];
+function trpc(url: URL): FakeResponse {
+    const answer = (value: unknown) => json({ result: { data: { json: value } } });
+    if (url.pathname === '/trpc/user.me') return answer({ uid: P3A_READER, username: 'reader_one' });
+    const input = JSON.parse(url.searchParams.get('input') ?? '{}').json;
+    if (url.pathname !== '/trpc/threadList.getUserPosts' || input?.uid !== P3A_READER) return json({ error: {} }, 400);
+    // Pages are numbered from 0 and name the next one until the last.
+    const data = input.cursor === 0 ? p3aReplies.map(({ tid, pid, message_bbcode, minutes }) => ({
+        pid, tid, fid: 28, dateline: EPOCH + minutes * 60, rate: 0, anonymous: 0, author: 'reader_one', authorid: P3A_READER,
+        message_bbcode, thread: { tid, subject: p3aThreads[tid].subject, views: 10 },
+    })) : [];
+    return answer({ data, cursor: null, hasHidden: false });
+}
+
 const LOGIN_FIRST = '请先登录';
 
 function api(url: URL): FakeResponse {
@@ -281,8 +303,8 @@ function api(url: URL): FakeResponse {
 }
 
 export const onePoint3Acres: FakeSite = {
-    origins: [P3A, P3A_INSTANT, P3A_API],
-    respond: url => url.origin === P3A_API ? api(url) : url.origin === P3A_INSTANT ? instant(url) : site(url),
+    origins: [P3A, P3A_INSTANT, P3A_API, P3A_TRPC],
+    respond: url => url.origin === P3A_TRPC ? trpc(url) : url.origin === P3A_API ? api(url) : url.origin === P3A_INSTANT ? instant(url) : site(url),
     loggedOut(url) {
         if (url.origin !== P3A_API) return undefined;
         if (/^\/api\/posts\/\d+\/nested-posts$/.test(url.pathname)) return json({ errno: -1, msg: LOGIN_FIRST }, 401);

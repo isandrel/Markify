@@ -121,7 +121,7 @@ export function repliesSuite({ id, listing, several, single, none, requests, sig
             await markify.open(listing);
             await expect(mark(page, single)).toBeVisible();
             await markify.runMenu('Settings');
-            await page.locator('#markify-settings [data-field="replies.enabled"]').uncheck();
+            await page.locator('#markify-settings [data-field="replies.enabled"]').selectOption('false');
             await Promise.all([page.waitForEvent('load'), page.locator('#markify-settings [data-action="save"]').click()]);
             await markify.ready();
             await expect(page.locator('.markify-batch-checkbox').first()).toBeVisible();
@@ -130,10 +130,40 @@ export function repliesSuite({ id, listing, several, single, none, requests, sig
             expect(asked(markify)).toBe(1);
         });
 
+        test('the mark, the number of replies and their length are settings; a value out of range is refused', async ({ markify, page }) => {
+            await markify.open(listing);
+            await expect(mark(page, single)).toBeVisible();
+            await markify.runMenu('Settings');
+            const field = (name: string) => page.locator(`#markify-settings [data-field="replies.${name}"]`);
+            await expect(field('max_shown')).toHaveAttribute('placeholder', 'Empty = use 3');
+            await field('refresh_minutes').fill('1');
+            await page.locator('#markify-settings [data-action="save"]').click();
+            await expect(page.locator('#markify-settings .error')).toContainText('refresh_minutes');
+            await field('refresh_minutes').fill('60');
+            await field('icon').fill('★');
+            await field('max_shown').fill('1');
+            await field('excerpt_length').fill('20');
+            await Promise.all([page.waitForEvent('load'), page.locator('#markify-settings [data-action="save"]').click()]);
+            await markify.ready();
+            expect(markify.store.get('markify_overrides_v1')).toMatchObject({ sites: { [id]: { replies: { icon: '★', max_shown: 1, refresh_minutes: 60, excerpt_length: 20 } } } });
+            await expect(mark(page, several.thread)).toHaveText(`★${several.replies.length}`);
+            // Another length means reading them again, at once.
+            await expect.poll(() => state(markify).replies.every((reply: { text: string }) => reply.text.length <= 21)).toBe(true);
+            expect(asked(markify)).toBe(2);
+            await mark(page, several.thread).hover();
+            await expect(card(page).locator('.reply')).toHaveCount(1);
+            await expect(card(page).locator('.more')).toHaveText(`${several.replies.length - 1} earlier`);
+            age(markify, 30);
+            await settle(markify, page);
+            expect(asked(markify)).toBe(2);
+        });
+
         for (const [name, viewport] of Object.entries(SIZES)) {
             test.describe(name, () => {
                 test.use({ viewport, hasTouch: name !== 'desktop' });
                 test('the card fits the window', async ({ markify, page }, info) => {
+                    // Downloaded too, so both marks stand beside the checkbox.
+                    markify.store.set('markify_download_history', { [`${id}:${several.thread}`]: { id: several.thread, site: id, title: 'Saved', downloadedAt: '2030-01-01T00:00:00.000Z', type: 'single' } });
                     await markify.open(listing);
                     await expect(mark(page, several.thread)).toBeVisible();
                     if (name === 'desktop') await mark(page, several.thread).hover();

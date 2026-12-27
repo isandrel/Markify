@@ -3,20 +3,22 @@
  * replies. The card opens on hover or keyboard focus and stays open after a click or tap;
  * Enter moves into it, Escape or a click elsewhere closes it.
  */
-import type { OwnReply } from '@markify/core';
+import type { OwnReply, RepliesConfig } from '@markify/core';
 import type { RowMarks } from './batch/BatchDownloadManager';
 import { t } from './dialog';
 
 export interface ReplyMarkOptions {
     document: Document;
     load: () => Promise<ReadonlyMap<string, readonly OwnReply[]>>;
+    /** The user's settings for this site. */
+    config: Pick<RepliesConfig, 'icon' | 'max_shown'>;
     look: ReplyLook;
     colors: { background: string; text: string; muted: string; link: string };
     zIndex: number;
     fontFamily: string;
 }
 /** `[ui.replies]` in config/ui.toml. */
-export interface ReplyLook { icon: string; max_shown: number; width: string; open_delay_ms: number; close_delay_ms: number }
+export interface ReplyLook { width: string; open_delay_ms: number; close_delay_ms: number }
 
 const MARK = 'markify-reply-indicator';
 const GAP = 6;
@@ -51,7 +53,7 @@ export class ReplyMarks implements RowMarks {
             return;
         }
         const mark = existing ?? this.create(threadId);
-        mark.textContent = replies.length > 1 ? `${this.options.look.icon}${replies.length}` : this.options.look.icon;
+        mark.textContent = replies.length > 1 ? `${this.options.config.icon}${replies.length}` : this.options.config.icon;
         mark.setAttribute('aria-label', L.title(replies.length));
         if (existing) return;
         // Under the checkbox, whatever else stands beside it.
@@ -179,7 +181,7 @@ export class ReplyMarks implements RowMarks {
         card.setAttribute('role', 'dialog');
         card.setAttribute('aria-label', L.title(replies.length));
         card.append(element('div', 'title', L.title(replies.length)));
-        for (const reply of replies.slice(0, this.options.look.max_shown)) {
+        for (const reply of replies.slice(0, this.options.config.max_shown)) {
             const entry = element('div', 'reply');
             const line = element('div', 'line');
             const time = element('time', 'date', new Date(reply.date).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }));
@@ -193,7 +195,7 @@ export class ReplyMarks implements RowMarks {
             entry.append(line, element('div', 'text', reply.text || L.noText));
             card.append(entry);
         }
-        const hidden = replies.length - this.options.look.max_shown;
+        const hidden = replies.length - this.options.config.max_shown;
         if (hidden > 0) card.append(element('div', 'more', L.more(hidden)));
         return card;
     }
