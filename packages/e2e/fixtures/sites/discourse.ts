@@ -36,6 +36,17 @@ export interface DiscourseSpec {
     rich?: { id: string; expect: string[] };
 }
 
+/** The signed-in reader, and what they answered: twice in the first topic of the latest list, once in the second. */
+export const DISCOURSE_READER = 'reader_one';
+export function discourseReplies(spec: DiscourseSpec) {
+    const [several, single] = spec.latest;
+    return [
+        { topic: several, number: 27, excerpt: 'It worked on the <b>second</b> try, thanks &amp; good luck&hellip;', text: 'It worked on the second try, thanks & good luck…', date: '2026-02-03T18:30:00.000Z' },
+        { topic: single, number: 4, excerpt: 'Same question here.', text: 'Same question here.', date: '2026-02-02T09:00:00.000Z' },
+        { topic: several, number: 12, excerpt: '<img src="/images/emoji/twitter/+1.png" alt=":+1:"> Following.', text: 'Following.', date: '2026-02-01T08:15:00.000Z' },
+    ];
+}
+
 export const DEFAULT_UPDATED = '2026-02-02T00:00:00.000Z';
 const slug = (title: string) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'topic';
 const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
@@ -63,6 +74,17 @@ function list(spec: DiscourseSpec, title: string, heading: string, ids: string[]
 
 export function discourseSite(spec: DiscourseSpec): FakeSite {
     const respond = (url: URL): FakeResponse => {
+        if (url.pathname === '/session/current.json') return json({ current_user: { id: 7, username: DISCOURSE_READER, name: '' } });
+        if (url.pathname === '/user_actions.json') {
+            // Only the reader's replies (filter 5) are asked for, 30 at a time.
+            if (url.searchParams.get('username') !== DISCOURSE_READER || url.searchParams.get('filter') !== '5') return json({ errors: ['bad request'] }, 400);
+            const actions = discourseReplies(spec).map((reply, index) => ({
+                action_type: 5, topic_id: Number(reply.topic), post_id: 9000 - index, post_number: reply.number, title: spec.topics[reply.topic].title,
+                excerpt: reply.excerpt, created_at: reply.date, username: DISCOURSE_READER, acting_username: DISCOURSE_READER, deleted: false, hidden: false,
+            }));
+            const offset = Number(url.searchParams.get('offset'));
+            return json({ user_actions: actions.slice(offset, offset + Number(url.searchParams.get('limit'))) });
+        }
         const raw = url.pathname.match(/^\/raw\/(\d+)$/);
         if (raw) {
             const topic = spec.topics[raw[1]];

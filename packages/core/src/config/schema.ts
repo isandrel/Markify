@@ -84,6 +84,40 @@ export const watchOverrideSchema = z.strictObject({
     max_saves: watchFields.max_saves.optional(), min_new_replies: watchFields.min_new_replies.optional(),
     rules: watchSchema.shape.rules.optional(),
 });
+const repliesFields = {
+    enabled: z.boolean(),
+    refresh_minutes: z.number().int().min(5).max(1440),
+    max_pages: z.number().int().min(1).max(50),
+};
+/** The reader's own replies, read from the site's list of them, so that listings can mark the threads they answered. */
+export const repliesSchema = z.strictObject({
+    enabled: repliesFields.enabled.default(true),
+    /** Who is signed in, when the list has to be asked for by name; `account_field` holds the name. */
+    account_endpoint: template(['base_url']).optional(), account_field: path.optional(),
+    /** The reader's replies as JSON, newest first. */
+    list_endpoint: template(['base_url', 'account', 'offset', 'page', 'page_size', 'cursor']),
+    items: path,
+    /** Where a page names the next one, for a list that is read by {cursor}. */
+    next_cursor: path.optional(),
+    fields: z.strictObject({ thread_id: path, id: path, text: path, date: path, number: path.optional() }),
+    /** What of `fields.thread_id` is the thread's id (its first group), when the site adds to it. */
+    thread_id_pattern: pattern.refine(value => /\((?!\?)/.test(value), 'Must capture the thread id').optional(),
+    text_format: z.enum(['text', 'html']).default('text'),
+    reply_url: template(['base_url', 'thread_id', 'id', 'number']),
+    page_size: z.number().int().min(1).max(100),
+    /** Most pages read at once. Later rounds stop at the first reply they know. */
+    max_pages: repliesFields.max_pages.default(5),
+    /** The list is asked for again when a listing is opened this long after the last time. */
+    refresh_minutes: repliesFields.refresh_minutes.default(10),
+    /** The wait after a rate limit or human check. */
+    retry_minutes: z.number().int().min(5).max(1440).default(120),
+    /** Characters of a reply that are kept on this device. */
+    excerpt_length: z.number().int().min(20).max(2000).default(300),
+});
+/** For overrides: what a user may change without touching the reviewed profile. */
+export const repliesOverrideSchema = z.strictObject({
+    enabled: repliesFields.enabled.optional(), refresh_minutes: repliesFields.refresh_minutes.optional(), max_pages: repliesFields.max_pages.optional(),
+});
 const bodyVars = ['title', 'author', 'posted_at', 'updated_at', 'downloaded_at', 'url', 'views', 'replies', 'favorites', 'frontmatter', 'date', 'content', 'comments', 'index', 'delimiter', 'count', 'nested', 'missing', 'reason', 'score', 'id', 'reply_to', 'stats', 'label', 'value'];
 export const templateBlockSchema = z.strictObject({ template: template(bodyVars) });
 /** `locked` is written in place of an answer the site shows only after unlocking it. */
@@ -98,6 +132,7 @@ export const profileSchema = z.strictObject({
     batch: z.strictObject({ layouts: z.array(layoutSchema).default([]), label_selector: text.optional(), label_attribute: text.optional() }).default({ layouts: [] }),
     runtime: runtimeSchema.prefault({}),
     watch: watchSchema.optional(),
+    replies: repliesSchema.optional(),
     api: z.strictObject({
         raw_endpoint: endpoint.optional(), json_endpoint: endpoint.optional(), thread_endpoint: endpoint.optional(), posts_endpoint: endpoint.optional(),
         /** v2ex-api: the topic's web page, for supplements and topic tags the API leaves out. */
@@ -185,14 +220,23 @@ export const profileSchema = z.strictObject({
         try { if (!p.site.origins.includes(new URL(p.watch.list_endpoint.replace('{base_url}', p.site.base_url)).origin)) fail(['watch', 'list_endpoint'], 'Must be on one of site.origins'); }
         catch { fail(['watch', 'list_endpoint'], 'Invalid endpoint URL'); }
     }
-    for (const key of ['raw_endpoint', 'json_endpoint', 'thread_endpoint', 'posts_endpoint', 'nested_endpoint', 'options_endpoint', 'html_endpoint'] as const) {
-        if (!p.api[key]) continue;
+    const checkEndpoint = (key: string[], endpoint: string | undefined) => {
+        if (!endpoint) return;
         try {
-            const url = new URL(p.api[key]!.replace('{base_url}', p.site.base_url).replace(/\{\w+\}/g, '1'));
-            if (url.protocol !== 'https:') fail(['api', key], 'Expected an HTTPS endpoint');
+            const url = new URL(endpoint.replace('{base_url}', p.site.base_url).replace(/\{\w+\}/g, '1'));
+            if (url.protocol !== 'https:') fail(key, 'Expected an HTTPS endpoint');
             if (!p.site.origins.includes(url.origin) && !p.activation.connect.includes(url.hostname)) fail(['activation', 'connect'], `Missing endpoint host ${url.hostname}`);
-        } catch { fail(['api', key], 'Invalid endpoint URL'); }
+        } catch { fail(key, 'Invalid endpoint URL'); }
+    };
+    if (p.replies) {
+        checkEndpoint(['replies', 'account_endpoint'], p.replies.account_endpoint);
+        checkEndpoint(['replies', 'list_endpoint'], p.replies.list_endpoint);
+        if (!p.replies.account_endpoint !== !p.replies.account_field) fail(['replies', 'account_field'], 'Goes together with account_endpoint');
+        if (p.replies.list_endpoint.includes('{account}') && !p.replies.account_endpoint) fail(['replies', 'account_endpoint'], 'Required for {account}');
+        if (p.replies.list_endpoint.includes('{cursor}') !== !!p.replies.next_cursor) fail(['replies', 'next_cursor'], 'Goes together with {cursor}');
+        if (p.replies.reply_url.includes('{number}') && !p.replies.fields.number) fail(['replies', 'fields', 'number'], 'Required for {number}');
     }
+    for (const key of ['raw_endpoint', 'json_endpoint', 'thread_endpoint', 'posts_endpoint', 'nested_endpoint', 'options_endpoint', 'html_endpoint'] as const) checkEndpoint(['api', key], p.api[key]);
 });
 
 export type AdapterConfig = z.infer<typeof profileSchema>;

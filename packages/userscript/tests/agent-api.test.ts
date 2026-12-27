@@ -25,6 +25,7 @@ function host(overrides: Partial<AgentHost> & { url?: string; profile?: AdapterC
         },
         listRows: async () => [{ id: '7', title: 'Seven', url: 'https://www.1point3acres.com/home/thread/7', downloaded: false }],
         history: async () => [],
+        replies: async () => null,
         watch: async () => null,
         changed: async id => { calls.push(`changed ${id}`); return id === '8'; },
         downloadZip: async items => { calls.push(`zip ${items.map(item => item.id).join(',')}`); return 'batch.zip'; },
@@ -81,7 +82,7 @@ describe('connect(token)', () => {
         const api = createAgentApi(host({ tokenValue: undefined }).value);
         const help = await api.root.help() as { usage: string; commands: { name: string }[] };
         expect(help.usage).toContain('markify.connect(token)');
-        expect(help.commands.map(command => command.name)).toEqual(['status', 'export', 'list', 'exportMany', 'history']);
+        expect(help.commands.map(command => command.name)).toEqual(['status', 'export', 'list', 'exportMany', 'history', 'replies']);
     });
 
     test('revoking the token disables clients that already connected', async () => {
@@ -173,7 +174,7 @@ describe('installAgentApi', () => {
         await expect(page.markify.connect('nope')).rejects.toEqual({ code: 'UNAUTHORIZED', message: expect.any(String) });
         const client = await page.markify.connect(TOKEN);
         expect(Object.isFrozen(client)).toBe(true);
-        expect(Object.keys(client).sort()).toEqual(['export', 'exportMany', 'help', 'history', 'list', 'status']);
+        expect(Object.keys(client).sort()).toEqual(['export', 'exportMany', 'help', 'history', 'list', 'replies', 'status']);
         expect((await client.status()).url).toBe('https://www.1point3acres.com/home/thread/1184303');
         // A second install (or a page that defined it first) cannot replace it.
         expect(installAgentApi(page, api, {})).toBe(false);
@@ -183,7 +184,7 @@ describe('installAgentApi', () => {
         const tools: Record<string, any> = {};
         const page: any = { navigator: { modelContext: { registerTool: (tool: any) => { tools[tool.name] = tool; } } } };
         installAgentApi(page, createAgentApi(host().value), {});
-        expect(Object.keys(tools)).toEqual(['markify_status', 'markify_export', 'markify_list', 'markify_exportMany', 'markify_history']);
+        expect(Object.keys(tools)).toEqual(['markify_status', 'markify_export', 'markify_list', 'markify_exportMany', 'markify_history', 'markify_replies']);
         expect(tools.markify_exportMany.inputSchema.required).toEqual(['token', 'targets']);
         const denied = JSON.parse((await tools.markify_status.execute({})).content[0].text);
         expect(denied).toMatchObject({ ok: false, error: { code: 'UNAUTHORIZED' } });

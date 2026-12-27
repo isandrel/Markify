@@ -18,7 +18,7 @@
  * menu revokes them.
  */
 import { classifyRoute, interpolate, stopsBatch } from '@markify/core';
-import type { AdapterConfig, ExportReport } from '@markify/core';
+import type { AdapterConfig, ExportReport, OwnReply } from '@markify/core';
 
 export const AGENT_API_STORAGE_KEY = 'markify_agent_api_v1';
 export const MAX_BATCH = 50;
@@ -53,7 +53,8 @@ function sameToken(given: string, expected: string): boolean {
     return diff === 0;
 }
 
-export interface AgentItem { id: string; title: string; url: string; downloaded: boolean }
+/** `replied` is absent where Markify does not read the user's own replies. */
+export interface AgentItem { id: string; title: string; url: string; downloaded: boolean; replied?: boolean }
 export interface ExportOutcome {
     markdown: string;
     filename: string;
@@ -89,6 +90,8 @@ export interface AgentHost {
     /** Rows of the current listing page, or null when the page is not a listing. */
     listRows(): Promise<AgentItem[] | null>;
     history(siteId: string): Promise<{ id: string; title: string; downloadedAt: string; type: string }[]>;
+    /** The user's own replies on this site as this device knows them, newest first; null where Markify does not read them. */
+    replies(): Promise<{ checkedAt?: string; items: OwnReply[]; error?: { code: string; message: string } } | null>;
     /** Watch mode on this site: whether it is on, how often it looks, and what the last round did. Null when the site has none. */
     watch(): Promise<Record<string, unknown> | null>;
     /** One light request: whether a saved thread has new activity since it was saved. */
@@ -207,7 +210,7 @@ export function createAgentApi(host: AgentHost) {
         },
         {
             name: 'list',
-            description: 'Threads shown on the current listing page (feed, category, tag, search, latest), with whether each was downloaded before.',
+            description: 'Threads shown on the current listing page (feed, category, tag, search, latest), with whether each was downloaded before and, where Markify reads them, whether the user has replied in it.',
             input: { type: 'object', properties: {}, additionalProperties: false },
             async run() {
                 const profile = site();
@@ -286,6 +289,17 @@ export function createAgentApi(host: AgentHost) {
                 return { site: profile.site.id, items: await host.history(profile.site.id) };
             },
         },
+        {
+            name: 'replies',
+            description: 'The user\'s own replies on this site, newest first: thread id, date, the beginning of the text and a link. Makes no request: it is what was read when a listing was last opened (`checkedAt`).',
+            input: { type: 'object', properties: {}, additionalProperties: false },
+            async run() {
+                const profile = site();
+                const known = await host.replies();
+                if (!known) throw new AgentApiError('NOT_AVAILABLE', `Markify does not read your own replies on ${profile.site.name}, or it is turned off`);
+                return { site: profile.site.id, ...known };
+            },
+        },
     ];
 
     let failures = 0;
@@ -307,7 +321,7 @@ export function createAgentApi(host: AgentHost) {
         usage: 'The user copies a token from the Markify menu (🤖 AI Console API). Then: const m = await markify.connect(token); await m.export() on a thread page, '
             + 'or await m.exportMany((await m.list()).items.slice(0, 5).map(i => i.id)). Every command returns a Promise of plain JSON.',
         commands: commands.map(command => ({ name: command.name, description: command.description, input: command.input })),
-        errors: ['DISABLED', 'UNAUTHORIZED', 'LOCKED', 'UNSUPPORTED_SITE', 'INVALID_TARGET', 'NOT_A_LISTING', 'TOO_MANY',
+        errors: ['DISABLED', 'UNAUTHORIZED', 'LOCKED', 'UNSUPPORTED_SITE', 'INVALID_TARGET', 'NOT_A_LISTING', 'NOT_AVAILABLE', 'TOO_MANY',
             'ACCESS_DENIED', 'RATE_LIMITED', 'CHALLENGE', 'HTTP_ERROR', 'TIMEOUT', 'REPEATED_PAGE', 'PAGE_LIMIT', 'EXPORT_FAILED'],
     });
 
@@ -328,6 +342,7 @@ export function createAgentApi(host: AgentHost) {
         list: () => call(token, 'list'),
         exportMany: (targets: unknown, options: Record<string, unknown> = {}) => call(token, 'exportMany', { ...options, targets }),
         history: () => call(token, 'history'),
+        replies: () => call(token, 'replies'),
     });
 
     return {

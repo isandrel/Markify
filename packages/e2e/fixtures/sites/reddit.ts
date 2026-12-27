@@ -62,6 +62,14 @@ export const redditPosts: Record<string, RedditPost> = {
     abc004: { title: 'Private community post', subreddit: 'secret', author: 'frank', comments: [], status: 403 },
 };
 
+/** The signed-in reader's own comments, newest first, as their profile lists them. */
+export const REDDIT_READER = 'reader_one';
+export const redditReplies = [
+    { post: 'abc001', id: 'r3', body: 'It worked on the *second* try.', minutes: 300 },
+    { post: 'abc002', id: 'r2', body: 'Same question here.', minutes: 200 },
+    { post: 'abc001', id: 'r1', body: 'Following.\n\nThanks!', minutes: 100 },
+];
+
 export const redditFeed = { subreddit: 'programming', ids: ['abc001', 'abc002'] };
 
 const total = (comments: RedditComment[] = []): number => comments.reduce((sum, comment) => sum + 1 + total(comment.replies) + total(comment.more) + total(comment.deep), 0);
@@ -143,6 +151,13 @@ function oldRows(ids: string[]): string {
 
 function respond(url: URL): FakeResponse {
     const old = url.origin === OLD_REDDIT;
+    if (url.pathname === '/api/me.json') return json({ kind: 't2', data: { name: REDDIT_READER, id: 'u1' } });
+    if (url.pathname === `/user/${REDDIT_READER}/comments.json`) {
+        return json(listing(redditReplies.map(reply => ({ kind: 't1', data: {
+            id: reply.id, name: `t1_${reply.id}`, link_id: `t3_${reply.post}`, link_title: redditPosts[reply.post].title,
+            author: REDDIT_READER, body: reply.body, created_utc: EPOCH + reply.minutes * 60,
+        } }))));
+    }
     const thread = url.pathname.match(/^\/comments\/([a-z0-9]+)\.json$/);
     if (thread) {
         const post = redditPosts[thread[1]];

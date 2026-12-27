@@ -49,6 +49,8 @@ A `forum-json` profile can also map, all optional:
 
 `[watch]` in a profile gives a site watch mode: the JSON list to read, where its fields are, and the rules that pick a thread (`packages/core/src/adapters/watch.ts` finds them, `packages/userscript/src/watch.ts` runs the rounds). A site without the section has no watch mode.
 
+`[replies]` in a profile marks the threads the reader has answered: the site's own list of their replies, how to ask for it (`account_endpoint` first where it goes by name; `{offset}`, `{page}` or `{cursor}` for the next page), and where its fields are. `packages/core/src/adapters/replies.ts` reads it, `packages/userscript/src/replies.ts` decides when and keeps the result, `reply-marks.ts` draws the mark and its card (`[ui.replies]` in `config/ui.toml`). A site without the section has no marks. Its end-to-end test is one `repliesSuite({...})` call.
+
 `[snapshot]` in a profile lets `markify file` update a saved thread (`packages/core/src/snapshot.ts`): `post_pattern` finds where a post starts and its id, `volatile` lists lines whose counts are not an edit, `gap_pattern` is the note an incomplete export leaves. Change them together with the templates they match. The texts it adds are in `config/templates.toml`.
 
 An engine that sends several requests for one thread wraps the transport once with `pacedFetcher` (`packages/core/src/adapters/protocol.ts`), so `api.page_delay` lies between every two of them, whatever they ask for.

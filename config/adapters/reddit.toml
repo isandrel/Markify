@@ -60,6 +60,26 @@ timeout_ms = 30000
 batch_min_ms = 3000
 batch_max_ms = 6000
 
+# Posts the signed-in reader has commented on, marked in every feed. Opening a feed asks for the
+# name and the newest comments at most every `refresh_minutes`; pages after the first are read
+# until a known comment shows up.
+[replies]
+account_endpoint  = "{base_url}/api/me.json"
+account_field     = "data.name"
+list_endpoint     = "{base_url}/user/{account}/comments.json?raw_json=1&limit={page_size}&after={cursor}"
+items             = "data.children"
+next_cursor       = "data.after"
+thread_id_pattern = '^t3_([a-z0-9]+)$'
+reply_url         = "{base_url}/comments/{thread_id}/_/{id}/"
+page_size         = 100
+max_pages         = 3
+
+[replies.fields]
+thread_id = "data.link_id"
+id        = "data.id"
+text      = "data.body"
+date      = "data.created_utc"
+
 # New Reddit: each post of a feed is an <article> around a <shreddit-post>.
 [[batch.layouts]]
 name = "shreddit-feed"

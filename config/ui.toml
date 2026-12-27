@@ -25,6 +25,14 @@ downloaded_tooltip = "Already downloaded"
 font_size          = "16px"
 font_size_title    = "1.2em"
 
+# Threads the reader has answered: the mark on a listing row and the card with the replies
+[ui.replies]
+icon           = "💬"
+max_shown      = 3       # Newest replies on the card; the rest are counted
+width          = "340px"
+open_delay_ms  = 120     # Hovering this long opens the card
+close_delay_ms = 250     # Time to move the pointer from the mark into the card
+
 # Positioning
 [ui.position]
 default_right = "20px"

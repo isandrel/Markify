@@ -5,7 +5,8 @@
  */
 import { parse as parseYaml } from 'yaml';
 import { test, expect } from '../../support/harness';
-import { OLD_REDDIT, REDDIT, redditFeed, redditPosts, shredditRows } from '../../fixtures';
+import { OLD_REDDIT, REDDIT, REDDIT_READER, redditFeed, redditPosts, shredditRows } from '../../fixtures';
+import { repliesSuite } from '../../support/replies-suite';
 import { today } from '../../support/time';
 
 const boxIds = (page: import('@playwright/test').Page) => page.locator('.markify-batch-checkbox').evaluateAll(list => list.map(box => (box as HTMLInputElement).dataset.itemId));
@@ -115,4 +116,15 @@ test.describe('reddit: feeds', () => {
         const zip = await markify.downloadZip(() => page.locator('#markify-batch-panel button').click(), 60_000);
         expect(Object.keys(zip.files).sort()).toEqual([`abc001 - ${fileTitle}.md`, 'abc002 - An article about Markdown.md']);
     });
+});
+
+repliesSuite({
+    id: 'reddit', listing: `${REDDIT}/r/programming/`, single: 'abc002',
+    several: { thread: 'abc001', replies: [
+        { text: 'It worked on the *second* try.', url: `${REDDIT}/comments/abc001/_/r3/` },
+        { text: 'Following. Thanks!', url: `${REDDIT}/comments/abc001/_/r1/` },
+    ] },
+    requests: { account: `${REDDIT}/api/me.json`, list: `${REDDIT}/user/${REDDIT_READER}/comments.json` },
+    // Reddit answers without a name instead of refusing.
+    signedOut: { status: 200, body: JSON.stringify({ kind: 't2', data: { features: {} } }) },
 });
