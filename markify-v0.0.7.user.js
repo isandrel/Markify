@@ -24,6 +24,7 @@
 // @match        https://www.v2ex.com/*
 // @connect      api.1point3acres.com
 // @connect      self
+// @connect      trpc.1point3acres.com
 // @connect      www.reddit.com
 // @connect      www.v2ex.com
 // @grant        GM.deleteValue
@@ -6533,6 +6534,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	var watchFields;
 	var watchSchema;
 	var watchOverrideSchema;
+	var repliesLimits;
+	var within$1;
 	var repliesFields;
 	var repliesSchema;
 	var repliesOverrideSchema;
@@ -6678,13 +6681,46 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			min_new_replies: watchFields.min_new_replies.optional(),
 			rules: watchSchema.shape.rules.optional()
 		});
+		repliesLimits = {
+			max_shown: {
+				min: 1,
+				max: 50
+			},
+			refresh_minutes: {
+				min: 5,
+				max: 1440
+			},
+			retry_minutes: {
+				min: 5,
+				max: 1440
+			},
+			max_pages: {
+				min: 1,
+				max: 50
+			},
+			excerpt_length: {
+				min: 20,
+				max: 2e3
+			}
+		};
+		within$1 = ({ min, max }) => number().int().min(min).max(max);
 		repliesFields = {
 			enabled: boolean(),
-			refresh_minutes: number().int().min(5).max(1440),
-			max_pages: number().int().min(1).max(50)
+			icon: string().trim().min(1).max(8),
+			max_shown: within$1(repliesLimits.max_shown),
+			refresh_minutes: within$1(repliesLimits.refresh_minutes),
+			retry_minutes: within$1(repliesLimits.retry_minutes),
+			max_pages: within$1(repliesLimits.max_pages),
+			excerpt_length: within$1(repliesLimits.excerpt_length)
 		};
 		repliesSchema = strictObject({
 			enabled: repliesFields.enabled.default(true),
+			icon: repliesFields.icon.default("💬"),
+			max_shown: repliesFields.max_shown.default(3),
+			refresh_minutes: repliesFields.refresh_minutes.default(10),
+			retry_minutes: repliesFields.retry_minutes.default(120),
+			max_pages: repliesFields.max_pages.default(5),
+			excerpt_length: repliesFields.excerpt_length.default(300),
 			account_endpoint: template(["base_url"]).optional(),
 			account_field: path.optional(),
 			list_endpoint: template([
@@ -6697,6 +6733,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			]),
 			items: path,
 			next_cursor: path.optional(),
+			first_cursor: string().default(""),
 			fields: strictObject({
 				thread_id: path,
 				id: path,
@@ -6705,24 +6742,20 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				number: path.optional()
 			}),
 			thread_id_pattern: pattern.refine((value) => /\((?!\?)/.test(value), "Must capture the thread id").optional(),
-			text_format: _enum(["text", "html"]).default("text"),
+			text_format: _enum([
+				"text",
+				"html",
+				"bbcode"
+			]).default("text"),
 			reply_url: template([
 				"base_url",
 				"thread_id",
 				"id",
 				"number"
 			]),
-			page_size: number().int().min(1).max(100),
-			max_pages: repliesFields.max_pages.default(5),
-			refresh_minutes: repliesFields.refresh_minutes.default(10),
-			retry_minutes: number().int().min(5).max(1440).default(120),
-			excerpt_length: number().int().min(20).max(2e3).default(300)
+			page_size: number().int().min(1).max(100)
 		});
-		repliesOverrideSchema = strictObject({
-			enabled: repliesFields.enabled.optional(),
-			refresh_minutes: repliesFields.refresh_minutes.optional(),
-			max_pages: repliesFields.max_pages.optional()
-		});
+		repliesOverrideSchema = strictObject(repliesFields).partial();
 		bodyVars = [
 			"title",
 			"author",
@@ -10346,12 +10379,16 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		const time = typeof value === "number" ? value * 1e3 : typeof value === "string" ? Date.parse(value) : NaN;
 		return Number.isFinite(time) ? new Date(time).toISOString() : void 0;
 	}
-	function excerpt(value, config) {
-		const text = typeof value !== "string" ? "" : config.text_format === "html" ? plainText(value) : value.replace(/\s+/g, " ").trim();
+	function bbcodeText(value, tags) {
+		const names = tags.map((tag) => tag.replace(/[^\w]/g, "\\$&")).join("|");
+		return value.replace(/\[(quote|img|attach|attachimg)\b[^\]]*\][\s\S]*?\[\/\1\]/gi, " ").replace(new RegExp(`\\[/?(?:${names})(?:=[^\\]]*)?\\]`, "gi"), "");
+	}
+	function excerpt(value, config, tags) {
+		const text = (typeof value !== "string" ? "" : config.text_format === "html" ? plainText(value) : config.text_format === "bbcode" ? bbcodeText(value, tags) : value).replace(/\s+/g, " ").trim();
 		const characters = [...text];
 		return characters.length > config.excerpt_length ? `${characters.slice(0, config.excerpt_length).join("").trimEnd()}…` : text;
 	}
-	function toReply(item, config, baseUrl) {
+	function toReply(item, config, profile) {
 		if (!isRecord(item)) return [];
 		const read = (path) => path ? readPath(item, path) : void 0;
 		const [thread, id, number] = [
@@ -10366,9 +10403,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			id: String(id),
 			threadId,
 			date,
-			text: excerpt(read(config.fields.text), config),
+			text: excerpt(read(config.fields.text), config, profile.api.bbcode_tags ?? []),
 			url: interpolate(config.reply_url, {
-				base_url: baseUrl,
+				base_url: profile.site.base_url,
 				thread_id: threadId,
 				id: String(id),
 				number: String(number)
@@ -10381,7 +10418,6 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		if (!config) throw new ConversionError("CONFIG_INVALID", `${profile.site.name} has no [replies] section`);
 		const { headers, ...options } = requestOptions(profile, context);
 		const fetcher = pacedFetcher(source, profile.api);
-		const response = profile.api.response ?? {};
 		const base_url = profile.site.base_url;
 		const read = async (url, stage) => {
 			const answer = await request(fetcher, url, {
@@ -10392,23 +10428,23 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				}
 			}, { stage });
 			if (SIGNED_OUT.includes(answer.status)) return void 0;
-			requireOk(answer, stage, response);
-			return parseJson$1(answer.text, response, stage);
+			requireOk(answer, stage);
+			return parseJson$1(answer.text, {}, stage);
 		};
 		let account;
 		if (config.account_endpoint) {
 			const answer = await read(interpolate(config.account_endpoint, { base_url }), "account");
 			const name = answer && readPath(answer, config.account_field);
-			if (typeof name !== "string" || !name) return {
+			if (typeof name !== "string" && typeof name !== "number" || !name) return {
 				signedOut: true,
 				replies: []
 			};
-			account = name;
+			account = String(name);
 		}
 		const ids = known.account === account ? known.ids : new Set();
 		const replies = new Map();
 		let offset = 0;
-		let cursor = "";
+		let cursor = encodeURIComponent(config.first_cursor);
 		for (let page = 1; page <= config.max_pages; page++) {
 			const answer = await read(interpolate(config.list_endpoint, {
 				base_url,
@@ -10425,13 +10461,14 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			};
 			const items = readPath(answer, config.items);
 			if (!Array.isArray(items)) throw new ConversionError("INVALID_RESPONSE", `Expected array at ${config.items}`, { stage: "replies" });
-			const found = items.flatMap((item) => toReply(item, config, base_url));
+			const found = items.flatMap((item) => toReply(item, config, profile));
 			const fresh = found.filter((reply) => !replies.has(reply.id));
 			for (const reply of fresh) replies.set(reply.id, reply);
 			offset += items.length;
 			const next = config.next_cursor ? readPath(answer, config.next_cursor) : void 0;
-			cursor = typeof next === "string" ? encodeURIComponent(next) : "";
-			if ((config.next_cursor ? !cursor : items.length < config.page_size) || !fresh.length || found.some((reply) => ids.has(reply.id))) break;
+			const more = config.next_cursor ? typeof next === "string" && !!next || typeof next === "number" : items.length >= config.page_size;
+			cursor = encodeURIComponent(String(next ?? ""));
+			if (!more || !fresh.length || found.some((reply) => ids.has(reply.id))) break;
 		}
 		return {
 			account,
@@ -10751,6 +10788,7 @@ details summary { cursor: pointer; color: #d4d4d8; }
 			skipped
 		};
 	}
+	init_config();
 	var TEMPLATE_BLOCKS = [
 		"document",
 		"frontmatter",
@@ -10781,8 +10819,19 @@ details summary { cursor: pointer; color: #d4d4d8; }
 		thisSite: t$1("this page", "当前页面"),
 		enabled: t$1("Enable Markify on this site", "在此站点启用 Markify"),
 		enabledHint: t$1("Off: no buttons or checkboxes here until you turn it back on (the menu stays).", "关闭后此站点不显示按钮和复选框（菜单仍可用）。"),
-		replies: t$1("Mark threads I replied to", "标出我回复过的帖子"),
-		repliesHint: t$1("Lists show 💬 on them; hover or tap it to read your replies. They are read from the site and kept on this device only.", "列表上显示 💬，悬停或点一下可看你的回复。内容从网站读取，只保存在这台设备上。"),
+		replies: t$1("Threads I replied to", "我回复过的帖子"),
+		repliesOn: t$1("Mark them on lists", "在列表上标出"),
+		on: t$1("On", "开"),
+		off: t$1("Off", "关"),
+		repliesIcon: t$1("Mark", "标记图标"),
+		repliesNumbers: {
+			max_shown: t$1("Replies shown on the card", "卡片上显示几条回复"),
+			refresh_minutes: t$1("Read again after (minutes)", "隔多久重新读取（分钟）"),
+			retry_minutes: t$1("Wait after a rate limit (minutes)", "被限流后等多久（分钟）"),
+			max_pages: t$1("Pages read the first time", "首次读取几页"),
+			excerpt_length: t$1("Characters kept per reply", "每条回复保留多少字")
+		},
+		repliesHint: t$1("Hover or tap the mark to read your replies. They are read from the site and kept on this device only.", "悬停或点一下标记可看你的回复。内容从网站读取，只保存在这台设备上。"),
 		filenames: t$1("File names", "文件名"),
 		single: t$1("Single thread", "单个帖子"),
 		batchItem: t$1("File inside a ZIP", "ZIP 内的文件"),
@@ -10851,9 +10900,24 @@ details summary { cursor: pointer; color: #d4d4d8; }
 				if (global !== void 0 && global !== "") return String(global);
 				return String(fromProfile(profileOf(id)) ?? "");
 			}
-			const values = [...new Set(profiles.map((profile) => String(fromProfile(profile) ?? "")))];
+			const values = [...new Set(profiles.map(fromProfile).filter((value) => value !== void 0).map(String))];
 			return values.length === 1 ? values[0] : t$1("each site's default", "各站点默认值");
 		};
+		function repliesSection(own) {
+			const fallback = (key) => inherited(scope, (l) => l.replies?.[key], (p) => p.replies?.[key]);
+			const placeholder = (value) => escape(`${L$2.inherit} ${value}`);
+			const [state, names] = [fallback("enabled"), {
+				true: L$2.on,
+				false: L$2.off
+			}];
+			const enabled = names[state] ?? state;
+			const option = (value, label) => `<option value="${value}" ${String(own.enabled ?? "") === value ? "selected" : ""}>${escape(label)}</option>`;
+			return `<section><h3>${L$2.replies}</h3><p class="hint">${L$2.repliesHint}</p>
+            <label class="row"><span>${L$2.repliesOn}</span><select data-field="replies.enabled" data-type="boolean">${option("", `${L$2.inherit} ${enabled}`)}${option("true", L$2.on)}${option("false", L$2.off)}</select></label>
+            <label class="row"><span>${L$2.repliesIcon}</span><input type="text" data-field="replies.icon" value="${escape(own.icon)}" placeholder="${placeholder(fallback("icon"))}"></label>
+            ${Object.keys(repliesLimits).map((key) => `<label class="row"><span>${L$2.repliesNumbers[key]}</span><input type="number" step="1" min="${repliesLimits[key].min}" max="${repliesLimits[key].max}"
+                data-field="replies.${key}" data-type="number" value="${escape(own[key])}" placeholder="${placeholder(fallback(key))}"></label>`).join("")}</section>`;
+		}
 		async function render() {
 			const layer = layerOf(scope);
 			const profile = scope ? profileOf(scope) : void 0;
@@ -10878,6 +10942,7 @@ details summary { cursor: pointer; color: #d4d4d8; }
             </details></section>` : "";
 			const fallbackMs = inherited(scope, (l) => l.runtime?.timeout_ms, (p) => p.runtime.timeout_ms);
 			const timeoutFallback = /^\d+$/.test(fallbackMs) ? String(Number(fallbackMs) / 1e3) : fallbackMs;
+			const replies = !scope || profile?.replies ? repliesSection(layer.replies ?? {}) : "";
 			const siteCount = scope ? history.filter((entry) => entry.site === scope).length : void 0;
 			root.innerHTML = `<style>${DIALOG_STYLE}</style>
             <div class="overlay" part="overlay"><div class="panel" role="dialog" aria-modal="true" aria-label="${escape(L$2.title)}">
@@ -10890,14 +10955,13 @@ details summary { cursor: pointer; color: #d4d4d8; }
             </header>
             <main>
                 ${scope ? `<section><label class="check"><input type="checkbox" data-field="enabled" ${layer.enabled === false ? "" : "checked"}> ${L$2.enabled}</label>
-                    <p class="hint">${L$2.enabledHint}</p>
-                    ${profile?.replies ? `<label class="check"><input type="checkbox" data-field="replies.enabled" ${layer.replies?.enabled === false ? "" : "checked"}> ${L$2.replies}</label>
-                    <p class="hint">${L$2.repliesHint}</p>` : ""}</section>` : ""}
+                    <p class="hint">${L$2.enabledHint}</p></section>` : ""}
                 <section><h3>${L$2.filenames}</h3>${filenameRows}</section>
                 <section><h3>${L$2.network}</h3>
                     <label class="row"><span>${L$2.timeout}</span><input type="number" min="1" max="120" step="1" data-field="runtime.timeout_ms"
                         value="${layer.runtime?.timeout_ms ? layer.runtime.timeout_ms / 1e3 : ""}" placeholder="${escape(`${L$2.inherit} ${timeoutFallback}`)}"></label>
                 </section>
+                ${replies}
                 ${scope ? `<section><h3>${L$2.agent}</h3><p class="hint" data-status="agent">${agentOn ? L$2.agentOn : L$2.agentOff}</p>
                     <div class="buttons"><button data-action="agent-copy">${L$2.agentCopy}</button>${agentOn ? `<button class="danger" data-action="agent-revoke">${L$2.agentRevoke}</button>` : ""}</div></section>` : ""}
                 <section><h3>${L$2.history}</h3><p class="hint" data-status="history">${L$2.historyCount(history.length, siteCount)}</p>
@@ -10920,6 +10984,8 @@ details summary { cursor: pointer; color: #d4d4d8; }
 			for (const input of Array.from(root.querySelectorAll("[data-field]"))) {
 				const [group, key] = input.dataset.field.split(".");
 				let value = input instanceof HTMLInputElement && input.type === "checkbox" ? input.checked ? void 0 : false : input.value.trim();
+				if (value !== "" && input.dataset.type === "number") value = Number(value);
+				if (value !== "" && input.dataset.type === "boolean") value = value === "true";
 				if (group === "runtime" && value !== "") value = Math.round(Number(value) * 1e3);
 				if (key) layer[group] = {
 					...layer[group] ?? {},
@@ -11371,8 +11437,6 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 				"font_size_title": "1.2em"
 			},
 			"replies": {
-				"icon": "💬",
-				"max_shown": 3,
 				"width": "340px",
 				"open_delay_ms": 120,
 				"close_delay_ms": 250
@@ -11514,7 +11578,7 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 						"https://www.1point3acres.com/bbs/thread-*",
 						"https://instant.1point3acres.com/thread/*"
 					],
-					"connect": ["api.1point3acres.com"]
+					"connect": ["api.1point3acres.com", "trpc.1point3acres.com"]
 				},
 				"routes": [
 					{
@@ -11658,6 +11722,30 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 					"timeout_ms": 3e4,
 					"batch_min_ms": 3e3,
 					"batch_max_ms": 6e3
+				},
+				"replies": {
+					"enabled": true,
+					"icon": "💬",
+					"max_shown": 3,
+					"refresh_minutes": 10,
+					"retry_minutes": 120,
+					"max_pages": 5,
+					"excerpt_length": 300,
+					"account_endpoint": "https://trpc.1point3acres.com/trpc/user.me",
+					"account_field": "result.data.json.uid",
+					"list_endpoint": "https://trpc.1point3acres.com/trpc/threadList.getUserPosts?input=%7B%22json%22%3A%7B%22uid%22%3A{account}%2C%22cursor%22%3A{cursor}%7D%7D",
+					"items": "result.data.json.data",
+					"next_cursor": "result.data.json.cursor",
+					"first_cursor": "0",
+					"fields": {
+						"thread_id": "tid",
+						"id": "pid",
+						"text": "message_bbcode",
+						"date": "dateline"
+					},
+					"text_format": "bbcode",
+					"reply_url": "{base_url}/home/post/{id}",
+					"page_size": 20
 				},
 				"api": {
 					"thread_endpoint": "https://api.1point3acres.com/api/v3/home-threads/{thread_id}",
@@ -12803,10 +12891,17 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 				},
 				"replies": {
 					"enabled": true,
+					"icon": "💬",
+					"max_shown": 3,
+					"refresh_minutes": 10,
+					"retry_minutes": 120,
+					"max_pages": 5,
+					"excerpt_length": 300,
 					"account_endpoint": "{base_url}/session/current.json",
 					"account_field": "current_user.username",
 					"list_endpoint": "{base_url}/user_actions.json?username={account}&filter=5&offset={offset}&limit={page_size}",
 					"items": "user_actions",
+					"first_cursor": "",
 					"fields": {
 						"thread_id": "topic_id",
 						"id": "post_id",
@@ -12816,11 +12911,7 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 					},
 					"text_format": "html",
 					"reply_url": "{base_url}/t/{thread_id}/{number}",
-					"page_size": 30,
-					"max_pages": 5,
-					"refresh_minutes": 10,
-					"retry_minutes": 120,
-					"excerpt_length": 300
+					"page_size": 30
 				},
 				"api": {
 					"raw_endpoint": "{base_url}/raw/{topic_id}?page={page}",
@@ -12953,11 +13044,18 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 				},
 				"replies": {
 					"enabled": true,
+					"icon": "💬",
+					"max_shown": 3,
+					"refresh_minutes": 10,
+					"retry_minutes": 120,
+					"max_pages": 3,
+					"excerpt_length": 300,
 					"account_endpoint": "{base_url}/api/me.json",
 					"account_field": "data.name",
 					"list_endpoint": "{base_url}/user/{account}/comments.json?raw_json=1&limit={page_size}&after={cursor}",
 					"items": "data.children",
 					"next_cursor": "data.after",
+					"first_cursor": "",
 					"fields": {
 						"thread_id": "data.link_id",
 						"id": "data.id",
@@ -12967,11 +13065,7 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 					"thread_id_pattern": "^t3_([a-z0-9]+)$",
 					"text_format": "text",
 					"reply_url": "{base_url}/comments/{thread_id}/_/{id}/",
-					"page_size": 100,
-					"max_pages": 3,
-					"refresh_minutes": 10,
-					"retry_minutes": 120,
-					"excerpt_length": 300
+					"page_size": 100
 				},
 				"api": {
 					"json_endpoint": "{base_url}/by_id/t3_{thread_id}.json?raw_json=1",
@@ -13267,10 +13361,17 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 				},
 				"replies": {
 					"enabled": true,
+					"icon": "💬",
+					"max_shown": 3,
+					"refresh_minutes": 10,
+					"retry_minutes": 120,
+					"max_pages": 5,
+					"excerpt_length": 300,
 					"account_endpoint": "{base_url}/session/current.json",
 					"account_field": "current_user.username",
 					"list_endpoint": "{base_url}/user_actions.json?username={account}&filter=5&offset={offset}&limit={page_size}",
 					"items": "user_actions",
+					"first_cursor": "",
 					"fields": {
 						"thread_id": "topic_id",
 						"id": "post_id",
@@ -13280,11 +13381,7 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 					},
 					"text_format": "html",
 					"reply_url": "{base_url}/t/{thread_id}/{number}",
-					"page_size": 30,
-					"max_pages": 5,
-					"refresh_minutes": 10,
-					"retry_minutes": 120,
-					"excerpt_length": 300
+					"page_size": 60
 				},
 				"api": {
 					"raw_endpoint": "{base_url}/raw/{topic_id}?page={page}",
@@ -14934,9 +15031,12 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 	}
 	var REPLIES_STORAGE_KEY = "markify_replies_v1";
 	function repliesDue(state, config, now) {
+		if (!state.checkedAt) return true;
+		if (!state.error && state.basis !== basisOf(config)) return true;
 		const minutes = state.error && stopsBatch(state.error) ? config.retry_minutes : config.refresh_minutes;
-		return !state.checkedAt || now - Date.parse(state.checkedAt) >= minutes * 6e4;
+		return now - Date.parse(state.checkedAt) >= minutes * 6e4;
 	}
+	var basisOf = (config) => `${config.max_pages} pages, ${config.excerpt_length} characters`;
 	function mergeReplies(known, read) {
 		const oldest = read.at(-1)?.date;
 		if (!oldest) return [];
@@ -14951,16 +15051,20 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 			checkedAt
 		});
 		try {
+			const basis = basisOf(profile.replies);
+			const usable = state.basis === basis ? state.replies : [];
 			const answer = await fetchOwnReplies(host.fetcher, profile, {
 				account: state.account,
-				ids: new Set(state.replies.map((reply) => reply.id))
+				ids: new Set(usable.map((reply) => reply.id))
 			});
-			const known = answer.account === state.account ? state.replies : [];
+			const known = answer.account === state.account ? usable : [];
 			await host.store(answer.signedOut ? {
 				checkedAt,
+				basis,
 				replies: []
 			} : {
 				checkedAt,
+				basis,
 				account: answer.account,
 				replies: mergeReplies(known, answer.replies)
 			});
@@ -15016,11 +15120,11 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 				return;
 			}
 			const mark = existing ?? this.create(threadId);
-			mark.textContent = replies.length > 1 ? `${this.options.look.icon}${replies.length}` : this.options.look.icon;
+			mark.textContent = replies.length > 1 ? `${this.options.config.icon}${replies.length}` : this.options.config.icon;
 			mark.setAttribute("aria-label", L.title(replies.length));
 			if (existing) return;
 			wrapper.style.display = "grid";
-			wrapper.style.gridTemplateColumns = "auto auto";
+			wrapper.style.gridTemplateColumns = "min-content 1fr";
 			wrapper.appendChild(mark);
 		}
 		clear() {
@@ -15158,7 +15262,7 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 			card.setAttribute("role", "dialog");
 			card.setAttribute("aria-label", L.title(replies.length));
 			card.append(element("div", "title", L.title(replies.length)));
-			for (const reply of replies.slice(0, this.options.look.max_shown)) {
+			for (const reply of replies.slice(0, this.options.config.max_shown)) {
 				const entry = element("div", "reply");
 				const line = element("div", "line");
 				const time = element("time", "date", new Date(reply.date).toLocaleString(void 0, {
@@ -15175,7 +15279,7 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 				entry.append(line, element("div", "text", reply.text || L.noText));
 				card.append(entry);
 			}
-			const hidden = replies.length - this.options.look.max_shown;
+			const hidden = replies.length - this.options.config.max_shown;
 			if (hidden > 0) card.append(element("div", "more", L.more(hidden)));
 			return card;
 		}
@@ -15372,7 +15476,7 @@ a:focus-visible { outline: 2px solid ${colors.link}; outline-offset: 2px; border
 				title: pkg?.package?.strings?.app_title_batch || "Markify Batch Download",
 				timeout: notifications?.timeouts?.long || 5e3
 			}),
-			marks: profile.replies?.enabled ? replyMarks(profile.site.id) : void 0
+			marks: profile.replies?.enabled ? replyMarks(profile.site.id, profile.replies) : void 0
 		});
 		if (generation !== routeGeneration) {
 			manager.destroy();
@@ -15389,10 +15493,11 @@ a:focus-visible { outline: 2px solid ${colors.link}; outline-offset: 2px; border
 			[siteId]: state
 		});
 	};
-	function replyMarks(siteId) {
+	function replyMarks(siteId, config) {
 		return new ReplyMarks({
 			document,
 			load: async () => repliesByThread((await loadReplies(siteId)).replies),
+			config,
 			look: ui.ui.replies,
 			colors: {
 				background: theme.colors.surface,
