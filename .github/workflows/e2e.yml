@@ -51,6 +51,11 @@ jobs:
         env:
           CI: "true"
 
+      - name: TEMPORARY pictures
+        if: always()
+        run: |
+          for f in /tmp/shots/*.jpg; do echo "SHOT $(basename "$f")"; base64 -w 200 "$f"; echo SHOTEND; done
+
       # The built script of the tested commit, for trying it without installing the workspace. The
       # dist folder also holds earlier versions, so the file is named by the current one.
       - name: Find the built userscript
