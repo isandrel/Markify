@@ -174,6 +174,7 @@ export function repliesSuite({ id, listing, several, single, none, requests, sig
                     expect(box.y).toBeGreaterThanOrEqual(0);
                     expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
                     expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+                    await page.screenshot({ path: `/tmp/shots/${id}-${name}.jpg`, type: 'jpeg', quality: 70 });
                     await info.attach(`replies-${id}-${name}`, { body: await page.screenshot(), contentType: 'image/png' });
                     if (name === 'desktop') return;
                     await mark(page, several.thread).tap();

@@ -80,6 +80,7 @@ test.describe('settings page', () => {
         await expect(field(page, 'replies.enabled').locator('option').first()).toHaveText('Empty = use Off');
         await field(page, 'replies.enabled').selectOption('true');
         await field(page, 'replies.max_shown').scrollIntoViewIfNeeded();
+        await page.screenshot({ path: '/tmp/shots/settings.jpg', type: 'jpeg', quality: 80 });
         await info.attach('replies-settings', { body: await page.screenshot(), contentType: 'image/png' });
         await saveAndReload(markify, page);
         expect(markify.store.get(KEY)).toEqual({ schema_version: 1, global: { replies: { enabled: false, max_shown: 10 } }, sites: { '1point3acres': { replies: { enabled: true } } } });
