@@ -58,7 +58,7 @@ export class ReplyMarks implements RowMarks {
         if (existing) return;
         // Under the checkbox, whatever else stands beside it.
         wrapper.style.display = 'grid';
-        wrapper.style.gridTemplateColumns = 'auto auto';
+        wrapper.style.gridTemplateColumns = 'min-content 1fr';
         wrapper.appendChild(mark);
     }
 
