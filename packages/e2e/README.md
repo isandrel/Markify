@@ -32,6 +32,8 @@ Use the local `./node_modules/.bin/playwright`, not a global `npx playwright`. T
 
 The Discourse suite covers raw-page joining, Discourse-only syntax (uploads, quotes, `[details]`) and topic JSON metadata, the clean topic title (Discourse page titles are "Topic - Category - Site"), slugless and post-number URLs, Copy, 403/404/429/500 failures, category/latest/tag/search batches, infinite-scroll rows, and history markers.
 
+`support/replies-suite.ts` covers the marks of threads the reader has answered, for every site with a `[replies]` section: hover, click, touch and keyboard, the links, how often the site is asked, signed out, a rate limit, turning it off, and a screenshot at phone, tablet and desktop size.
+
 ## Real-site checks
 
 `.github/workflows/live-e2e.yml` runs the `live` project every Monday and when started by hand (**site** limits it to one site, for fewer requests). It uses public content only.

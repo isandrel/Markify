@@ -10,6 +10,7 @@ Convert web pages to Obsidian-formatted Markdown with YAML frontmatter using a T
 - 🎨 **Site Adapters** - Smart content extraction for different websites
 - ⚙️ **Settings page** - Per-site or all-site file names, timeout, templates, on/off, AI console token, settings backup (Tampermonkey menu → Settings)
 - 📜 **Download history with update checks** - Each download keeps the thread's reply count and last activity. Thread pages, listings and the history page mark a downloaded thread as soon as it is saved (✓), and one that changed since (✓↻); check, re-download or remove them. Back the history up to a file and import it in another browser or on another computer (Tampermonkey menu → Download History). This backup is separate from the settings backup
+- 💬 **Threads you replied to** - Lists mark the threads you answered, opened here before or not; hover or tap the mark to read your replies ([details](#threads-you-replied-to))
 - 🔧 **Modular Config** - Organized TOML files in `config/` directory
 - 🤖 **AI Console API** - Opt-in, token-gated `window.markify` so an AI agent driving your logged-in browser can export threads
 
@@ -63,6 +64,15 @@ Everything above works without a login too, for what the site shows to guests. W
 
 A human check or rate limit stops the export. Markify does not get past either; open the site in your browser first.
 
+### Threads you replied to
+
+On US Card Forum, LINUX DO and Reddit, every list Markify puts checkboxes on (boards, tags, search, bookmarks, feeds) also shows 💬 on the threads you have replied to, with the number of replies when there are several. It works for threads you never opened or downloaded in this browser, and for replies written on another device.
+
+- **See your replies**: hover the mark, tap it, or move to it with Tab. The card shows your three newest replies there, when you wrote them, and a link to each. A click or tap keeps it open; Escape or a click elsewhere closes it.
+- **Where it comes from**: the site's own list of your replies, not the threads. Opening a list asks for it at most every 10 minutes: one request for your name and one for your newest replies. The first time it reads up to five pages (three on Reddit), so very old replies may not be marked.
+- **What is kept**: the date, the link and the first 300 characters of each reply, in the userscript's storage on this device. Nothing is sent anywhere.
+- **Turn it off** per site in **⚙️ Settings**; what was read is then removed. After a rate limit or human check it waits two hours.
+
 ## For AI agents: `window.markify`
 
 Sites like 1Point3Acres hide content behind login and bot protection, which a local AI tool can't get past. An agent that drives **your own browser** can. Tools that do this include Chrome DevTools MCP (`evaluate_script`), Claude in Chrome, and Playwright attached to your profile. Markify then gives the agent Markdown directly, so it doesn't have to scrape the page.
@@ -77,9 +87,10 @@ const m = await markify.connect('mfy_…');   // markify.help() lists the comman
 await m.status();                            // site, page kind, thread id
 await m.export();                            // the open thread → { ok, markdown, title, filename, metadata }
 await m.export(1184303);                     // another thread on this site, by id or URL
-const { items } = await m.list();            // rows of the open listing page, with `downloaded`
+const { items } = await m.list();            // rows of the open listing page, with `downloaded` and `replied`
 await m.exportMany(items.slice(0, 50).map(i => i.id), { zip: true, markdown: false });
 await m.history();
+await m.replies();                           // your own replies on this site, as last read for the 💬 marks
 ```
 
 Saving a long list, for example your 1Point3Acres favorites (`/home/favorite`; scroll down to load all of them) or US Card Forum bookmarks:

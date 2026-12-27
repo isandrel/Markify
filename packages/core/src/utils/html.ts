@@ -28,7 +28,7 @@ const RAW_TEXT = new Set(['script', 'style']);
 /** The name of a comment among the tags. */
 export const COMMENT = '!--';
 
-const ENTITIES: Record<string, string> = { nbsp: ' ', lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' };
+const ENTITIES: Record<string, string> = { nbsp: ' ', lt: '<', gt: '>', quot: '"', apos: "'", amp: '&', hellip: '…' };
 
 /** One pass, so `&amp;lt;` is the text `&lt;` and not `<`. An unknown entity stays as written. */
 export function decodeEntities(text: string): string {

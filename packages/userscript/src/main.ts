@@ -35,6 +35,8 @@ import { BatchDownloadManager, initiateDownload } from './batch/BatchDownloadMan
 import { ThreadMark } from './thread-mark';
 import { clearHistory, clearSiteHistory, configureHistoryProfiles, exportHistory, getDownloadHistory, importHistory, isDownloaded, isHistoryBackup, markAsDownloaded, markManyAsDownloaded, recordCheck, removeDownload, type ThreadSnapshot, type UpdateStatus } from './utils/download-history';
 import { AGENT_API_STORAGE_KEY, createAgentApi, installAgentApi, newAgentToken, normalizeAgentSettings, type AgentHost } from './agent-api';
+import { REPLIES_STORAGE_KEY, refreshReplies, repliesByThread, repliesDue, type RepliesState } from './replies';
+import { ReplyMarks } from './reply-marks';
 import { WATCH_STORAGE_KEY, isDue, runWatchRound, type WatchState } from './watch';
 import { downloadZip } from 'client-zip';
 
@@ -124,10 +126,41 @@ async function activateRoute(route: ActiveRoute | null): Promise<void> {
             title: pkg?.package?.strings?.app_title_batch || 'Markify Batch Download',
             timeout: notifications?.timeouts?.long || 5000,
         }),
+        marks: profile.replies?.enabled ? replyMarks(profile.site.id) : undefined,
     });
     if (generation !== routeGeneration) { manager.destroy(); return; }
     activeBatchManager = manager;
     manager.initializeUI();
+    if (await updateReplies(profile) && generation === routeGeneration) void manager.refresh();
+}
+
+const loadReplies = async (siteId: string): Promise<RepliesState> => ((await GM.getValue(REPLIES_STORAGE_KEY, {})) as Record<string, RepliesState>)[siteId] ?? { replies: [] };
+const storeReplies = async (siteId: string, state: RepliesState | undefined): Promise<void> => {
+    await GM.setValue(REPLIES_STORAGE_KEY, { ...(await GM.getValue(REPLIES_STORAGE_KEY, {})) as object, [siteId]: state });
+};
+
+/** The marks of threads the reader answered, from what this device knows. */
+function replyMarks(siteId: string): ReplyMarks {
+    return new ReplyMarks({
+        document, load: async () => repliesByThread((await loadReplies(siteId)).replies), look: ui.ui.replies,
+        colors: { background: theme.colors.surface, text: theme.colors.text_primary, muted: theme.colors.text_muted, link: theme.colors.text_secondary },
+        zIndex: ui.ui.position.z_index + 1, fontFamily: ui.ui.style.font_family,
+    });
+}
+
+/** Reads the reader's own replies when that is due, in one tab of the site at a time. Returns whether they were read. */
+async function updateReplies(profile: AdapterConfig): Promise<boolean> {
+    const { replies: config, site: { id } } = profile;
+    if (!config) return false;
+    if (!config.enabled) {
+        // Turned off: what was read is not kept either.
+        if ((await loadReplies(id)).checkedAt) await storeReplies(id, undefined);
+        return false;
+    }
+    return navigator.locks.request(`${REPLIES_STORAGE_KEY}:${id}`, { ifAvailable: true }, async lock => {
+        if (!lock || !repliesDue(await loadReplies(id), config, Date.now())) return false;
+        return refreshReplies(profile, { fetcher: createProfileFetcher(profile), load: () => loadReplies(id), store: state => storeReplies(id, state), now: Date.now });
+    });
 }
 
 /**
@@ -526,7 +559,14 @@ const agentHost: AgentHost = {
         if (!profile || classifyRoute(window.location.href, profile)?.kind !== 'listing') return null;
         const rows = new ProfileBatchCapability(profile, async () => null, { document, url: () => window.location.href }).extractRows();
         const done = new Set((await getDownloadHistory()).filter(record => record.site === profile.site.id).map(record => record.id));
-        return rows.map(row => ({ id: row.id, title: row.title, url: row.url, downloaded: done.has(row.id) }));
+        const answered = repliesByThread((await loadReplies(profile.site.id)).replies);
+        return rows.map(row => ({ id: row.id, title: row.title, url: row.url, downloaded: done.has(row.id), ...(profile.replies?.enabled ? { replied: answered.has(row.id) } : {}) }));
+    },
+    async replies() {
+        const profile = currentProfile();
+        if (!profile?.replies?.enabled) return null;
+        const { checkedAt, replies, error } = await loadReplies(profile.site.id);
+        return { checkedAt, items: replies, ...(error ? { error } : {}) };
     },
     async history(siteId) {
         return (await getDownloadHistory()).filter(record => record.site === siteId)

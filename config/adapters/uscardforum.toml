@@ -104,6 +104,25 @@ name          = "hot"
 min_replies   = 100
 max_age_hours = 72
 
+# Threads the signed-in reader has answered, marked on every list of topics. Opening a list asks
+# for the name and the newest replies (filter 5) at most every `refresh_minutes`; pages after the
+# first are read until a known reply shows up.
+[replies]
+account_endpoint = "{base_url}/session/current.json"
+account_field    = "current_user.username"
+list_endpoint    = "{base_url}/user_actions.json?username={account}&filter=5&offset={offset}&limit={page_size}"
+items            = "user_actions"
+text_format      = "html"
+reply_url        = "{base_url}/t/{thread_id}/{number}"
+page_size        = 30
+
+[replies.fields]
+thread_id = "topic_id"
+id        = "post_id"
+number    = "post_number"
+text      = "excerpt"
+date      = "created_at"
+
 [batch]
 label_selector = "h1"
 

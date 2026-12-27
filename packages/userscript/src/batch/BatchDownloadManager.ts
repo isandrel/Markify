@@ -22,6 +22,12 @@ export interface BatchCapability {
     fetchItem(id: string, progress?: (message: string) => void, signal?: AbortSignal, item?: BatchItem): Promise<string | null>;
     getFilenameContext(): FilenameContext | Promise<FilenameContext>;
 }
+/** Further marks on the rows, beside the checkbox; `prepare` runs before the rows are gone through. */
+export interface RowMarks {
+    prepare(): Promise<void>;
+    place(wrapper: HTMLElement, threadId: string): void;
+    clear(): void;
+}
 export interface BatchFile { name: string; input: string }
 export interface BatchServices {
     document: Document;
@@ -33,6 +39,7 @@ export interface BatchServices {
     download: (blob: Blob, filename: string) => void;
     delay: (signal: AbortSignal) => Promise<void>;
     notify: (message: string) => void;
+    marks?: RowMarks;
 }
 interface OwnedRow { host: HTMLElement; row: BatchRow; wrapper: HTMLElement; checkbox: HTMLInputElement; position: string; padding: string }
 
@@ -123,7 +130,7 @@ export class BatchDownloadManager {
         while (this.refreshAgain && this.active(generation)) {
             this.refreshAgain = false;
             const discovered = this.adapter.extractRows();
-            const records = await this.services.history();
+            const [records] = await Promise.all([this.services.history(), this.services.marks?.prepare()]);
             if (!this.active(generation)) return;
             const current = new Map(discovered.filter(row => row.element.isConnected).map(row => [row.id, row]));
             for (const [id, owned] of this.rows) {
@@ -138,6 +145,7 @@ export class BatchDownloadManager {
                 owned.row = row;
                 this.rows.set(row.id, owned);
                 this.indicate(owned, records.find(entry => entry.site === this.adapter.siteId && entry.id === row.id));
+                this.services.marks?.place(owned.wrapper, row.id);
             }
             this.updateControls();
         }
@@ -211,6 +219,7 @@ export class BatchDownloadManager {
         this.abort.abort();
         this.observer?.disconnect();
         clearTimeout(this.timer);
+        this.services.marks?.clear();
         for (const owned of this.rows.values()) this.detach(owned);
         this.rows.clear();
         this.selected.clear();

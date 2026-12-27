@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ConfigError, deepFreeze, filenameSchema, normalizeProfile, optionBlockSchema, runtimeOverrideSchema, templateBlockSchema, watchOverrideSchema, type AdapterConfig } from './schema';
+import { ConfigError, deepFreeze, filenameSchema, normalizeProfile, optionBlockSchema, repliesOverrideSchema, runtimeOverrideSchema, templateBlockSchema, watchOverrideSchema, type AdapterConfig } from './schema';
 
 /** Deliberately limited: endpoint/route/layout updates belong to reviewed profiles. */
 export const profileOverrideSchema = z.strictObject({
@@ -12,6 +12,7 @@ export const profileOverrideSchema = z.strictObject({
     filename: filenameSchema.partial().optional(),
     runtime: runtimeOverrideSchema.optional(),
     watch: watchOverrideSchema.optional(),
+    replies: repliesOverrideSchema.optional(),
 });
 export const userOverridesSchema = z.strictObject({
     schema_version: z.literal(1),
@@ -35,8 +36,9 @@ export function resolveProfile(profile: AdapterConfig, layers: ProfileOverrides[
             ...result, ...layer,
             filename: { ...result.filename, ...layer.filename },
             runtime: { ...result.runtime, ...layer.runtime },
-            // Only a profile can say how to read a site's list, so a site without one stays without.
+            // Only a profile can say how to read a site's list, so a site without one stays without. The same goes for the reader's replies.
             watch: result.watch && { ...result.watch, ...layer.watch },
+            replies: result.replies && { ...result.replies, ...layer.replies },
         };
     }
     return normalizeProfile(result, profile.site.id);

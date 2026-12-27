@@ -51,6 +51,8 @@ const L = {
     thisSite: t('this page', '当前页面'),
     enabled: t('Enable Markify on this site', '在此站点启用 Markify'),
     enabledHint: t('Off: no buttons or checkboxes here until you turn it back on (the menu stays).', '关闭后此站点不显示按钮和复选框（菜单仍可用）。'),
+    replies: t('Mark threads I replied to', '标出我回复过的帖子'),
+    repliesHint: t('Lists show 💬 on them; hover or tap it to read your replies. They are read from the site and kept on this device only.', '列表上显示 💬，悬停或点一下可看你的回复。内容从网站读取，只保存在这台设备上。'),
     filenames: t('File names', '文件名'),
     single: t('Single thread', '单个帖子'),
     batchItem: t('File inside a ZIP', 'ZIP 内的文件'),
@@ -165,7 +167,9 @@ export async function showSettings(host: SettingsHost): Promise<void> {
             </header>
             <main>
                 ${scope ? `<section><label class="check"><input type="checkbox" data-field="enabled" ${layer.enabled === false ? '' : 'checked'}> ${L.enabled}</label>
-                    <p class="hint">${L.enabledHint}</p></section>` : ''}
+                    <p class="hint">${L.enabledHint}</p>
+                    ${profile?.replies ? `<label class="check"><input type="checkbox" data-field="replies.enabled" ${layer.replies?.enabled === false ? '' : 'checked'}> ${L.replies}</label>
+                    <p class="hint">${L.repliesHint}</p>` : ''}</section>` : ''}
                 <section><h3>${L.filenames}</h3>${filenameRows}</section>
                 <section><h3>${L.network}</h3>
                     <label class="row"><span>${L.timeout}</span><input type="number" min="1" max="120" step="1" data-field="runtime.timeout_ms"

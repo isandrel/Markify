@@ -99,6 +99,7 @@ interface UIConfig {
             default_right: string;
             z_index: number;
         };
+        replies: import('./reply-marks').ReplyLook;
         style: {
             padding: string;
             border_radius: string;

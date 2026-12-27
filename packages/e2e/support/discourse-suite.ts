@@ -4,7 +4,8 @@
  */
 import { parse as parseYaml } from 'yaml';
 import { test, expect } from './harness';
-import { discourseRows, type DiscourseSpec } from '../fixtures';
+import { discourseReplies, discourseRows, type DiscourseSpec } from '../fixtures';
+import { repliesSuite } from './replies-suite';
 import { today } from './time';
 
 type Page = import('@playwright/test').Page;
@@ -180,5 +181,13 @@ export function discourseSuite({ id, spec, tags }: DiscourseSite): void {
             await expect(marked).toHaveCount(1);
             await expect(marked).toHaveAttribute('data-item-id', singleId);
         });
+    });
+
+    const [several, once] = spec.latest;
+    repliesSuite({
+        id, listing: `${origin}/latest`, single: once, none: spec.latest[2],
+        several: { thread: several, replies: discourseReplies(spec).filter(reply => reply.topic === several).map(reply => ({ text: reply.text, url: `${origin}/t/${several}/${reply.number}` })) },
+        requests: { account: `${origin}/session/current.json`, list: `${origin}/user_actions.json` },
+        signedOut: { status: 404, body: '' },
     });
 }

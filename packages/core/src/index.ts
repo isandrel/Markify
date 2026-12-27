@@ -57,6 +57,8 @@ export {
 export { createProfileAdapter, getProfileAdapters, findProfileAdapter, contentEngines, fetchThreadState } from './adapters/engines';
 export { fetchThreadList, matchWatchRules } from './adapters/watch';
 export type { ListedThread, WatchConfig, WatchHit } from './adapters/watch';
+export { fetchOwnReplies } from './adapters/replies';
+export type { OwnReplies, OwnReply, RepliesConfig } from './adapters/replies';
 export { classifyRoute, classifyRegistryRoute } from './adapters/routes';
 export type { SiteAdapter } from './adapters/base';
 export { ConversionError, stopsBatch } from './errors';
