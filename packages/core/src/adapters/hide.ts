@@ -22,7 +22,7 @@ export interface HideAnswer {
 }
 
 const literal = (text: string): string => text.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
-/** Whether a rule for `pages` is used on the list at `address`; `/forum/19` is not found in `/forum/198`. */
+/** Whether a rule for `pages` is used on the list at `address`; `/forum/16` is not found in `/forum/160`. */
 export function usedOn(pages: readonly string[], address: string): boolean {
     return !pages.length || pages.some(page => new RegExp(literal(page) + (/\w$/.test(page) ? '(?![\\w-])' : ''), 'iu').test(address));
 }

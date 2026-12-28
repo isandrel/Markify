@@ -227,7 +227,7 @@ for (const [name, viewport] of Object.entries({ phone: { width: 390, height: 844
     test.describe(`rule editor, ${name}`, () => {
         test.use({ viewport, hasTouch: name !== 'desktop' });
         test('groups, a pattern and the preview fit the window', async ({ markify, page }, info) => {
-            setRules(markify, ID, { 'user-a': { name: 'Strings', when: '(title contains ["guitar", "吉他"] or anywhere matches /nylon strings?|violin bows?/) and not (region is "上海" or ("piano" and replies > 100))', pages: ['/home/forum/160'] } });
+            setRules(markify, ID, { 'user-a': { name: 'Strings', when: '(title contains ["guitar", "吉他"] or anywhere matches /nylon strings?|violin bows?/) and not ("上海" or ("piano" and title contains "digital"))', pages: ['/home/forum/160'] } });
             await markify.open(BOARD);
             await markify.runMenu('Settings');
             const rule = settings(page, '[data-rule="user-a"]');

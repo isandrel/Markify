@@ -68,7 +68,7 @@ h4 { margin: 14px 0 0; font-size: 14px; color: #e4e4e7; }
 .group .group .group { background: #323238; }
 .group-head { display: flex; gap: 8px; align-items: center; }
 .group-head select { width: auto; max-width: 100%; }
-.test { display: grid; grid-template-columns: 9.5em 9.5em 1fr auto; gap: 6px; align-items: start; margin-top: 6px; }
+.test { display: grid; grid-template-columns: 13em 10em 1fr auto; gap: 6px; align-items: start; margin-top: 6px; }
 textarea.short { min-height: 34px; height: auto; }
 button.small { padding: 5px 10px; font-size: 12px; }
 [inert] { opacity: .5; }
