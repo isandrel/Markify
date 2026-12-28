@@ -58,7 +58,7 @@ export async function markThread(site: string, id: string, title: string, hidden
     const known = (await loadMarks(store))[site]?.[id];
     // Two clicks within a millisecond, or a clock set back, must not lose the second one.
     const at = new Date(Math.max(Date.now(), known ? Date.parse(known.at) + 1 : 0)).toISOString();
-    await addMarks({ [site]: { [id]: { hidden, title, at } } }, store);
+    await addMarks(Object.fromEntries([[site, Object.fromEntries([[id, { hidden, title, at }]])]]), store);
 }
 
 /** What the reader hid by hand, newest first. */
