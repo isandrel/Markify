@@ -197,7 +197,6 @@ export function hideSuite({ id, listing, threads, post }: HideSite): void {
                         expect(box.x).toBeGreaterThanOrEqual(0);
                         expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
                     }
-                    if (id !== 'linuxdo') await page.screenshot({ path: `/tmp/shots/${id}-${name}.jpg`, type: 'jpeg', quality: 70 });
                     await info.attach(`revealed-${id}-${name}`, { body: await page.screenshot(), contentType: 'image/png' });
                 });
             });
