@@ -28,6 +28,6 @@ test('a field the list does not show hides nothing, and the settings say so', as
     await markify.open(`${RIGHT}/forum/forum-49-1.html`);
     await expect(page.locator('.markify-batch-checkbox').first()).toBeVisible();
     await markify.runMenu('Settings');
-    await expect(page.locator('#markify-settings [data-rule="user-a"] [data-part="preview"]')).toContainText('Markify cannot tell here: Region, Board');
+    await expect(page.locator('#markify-settings [data-rule="user-a"] [data-part="preview"]')).toContainText('Markify cannot tell here: Board, Region');
     await expect(toggle(page)).toHaveCount(0);
 });

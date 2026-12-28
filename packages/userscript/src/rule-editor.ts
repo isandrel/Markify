@@ -13,8 +13,8 @@ import { emptyGroup, emptyTest, fromForm, toForm, type FormGroup, type FormItem,
 export type Rule = HideRuleChanges[string];
 export interface OpenList {
     address: string;
-    /** `kept`: answered, or marked to be always shown; no rule hides it. */
-    rows: { title: string; facts: ThreadFacts; kept: boolean }[];
+    /** `kept`: answered, or marked to be always shown; no rule hides it. `asked`: its first post was asked for, even if the site refused it. */
+    rows: { title: string; facts: ThreadFacts; kept: boolean; asked: boolean }[];
 }
 export interface RuleEditorOptions {
     container: HTMLElement;
@@ -270,7 +270,7 @@ export class RuleEditor {
         const answers = list.rows.map(row => ({ ...row, ...matchHideRules(only, row.facts, list.address) }));
         const hits = answers.filter(row => row.hit);
         const hidden = hits.filter(row => !row.kept);
-        const unread = answers.filter(row => row.needsPost && !row.kept).length;
+        const unread = answers.filter(row => row.needsPost && !row.kept && !row.asked).length;
         const missing = fieldsOf(node).filter(name => name !== 'post' && list.rows.length && list.rows.every(row => row.facts[name] === undefined));
         const named = hits.slice(0, NAMED).map(({ title, hit, kept }) => `<li><span>${escape(title)}</span><small>${escape(kept ? L.kept : hit!.text)}</small></li>`).join('');
         return `${hits.length ? `<details><summary>${L.would(hidden.length, list.rows.length)}</summary><ul class="threads">${named}</ul>${hits.length > NAMED ? hint(L.more(hits.length - NAMED)) : ''}</details>` : hint(L.would(0, list.rows.length))}

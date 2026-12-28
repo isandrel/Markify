@@ -173,7 +173,7 @@ async function openList(): Promise<OpenList | undefined> {
     const profile = currentProfile();
     if (!profile || classifyRoute(window.location.href, profile)?.kind !== 'listing') return undefined;
     const { marks, answered, posts } = await allHideKnowledge(profile.site.id);
-    const rows = openRows(profile).map(row => ({ title: row.title, facts: threadFacts(row, posts), kept: answered.has(row.id) || marks[row.id]?.hidden === false }));
+    const rows = openRows(profile).map(row => ({ title: row.title, facts: threadFacts(row, posts), kept: answered.has(row.id) || marks[row.id]?.hidden === false, asked: !!posts[row.id] }));
     return rows.length ? { address: listAddress(), rows } : undefined;
 }
 
