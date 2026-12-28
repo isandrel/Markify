@@ -23,6 +23,7 @@ test.describe('the rules that come with 1Point3Acres', () => {
         await rule(page, 'citizens').locator('[data-rule-field="enabled"]').check();
         await rule(page, 'citizens').locator('summary').click();
         await rule(page, 'citizens').scrollIntoViewIfNeeded();
+        await page.screenshot({ path: '/tmp/shots/settings.jpg', type: 'jpeg', quality: 70 });
         await info.attach('hide-settings', { body: await page.screenshot(), contentType: 'image/png' });
         await Promise.all([page.waitForEvent('load'), page.locator('#markify-settings [data-action="save"]').click()]);
         await markify.ready();
