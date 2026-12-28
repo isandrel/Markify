@@ -171,16 +171,20 @@ export function hideSuite({ id, listing, threads, post }: HideSite): void {
         });
 
         test('a rule can look into the first post: one request per thread, once', async ({ markify, page }) => {
+            const reads = () => markify.apiRequests(`${post.request}${post.thread}`).length;
             setRules(markify, id, { 'user-a': { name: 'Inside', any: [post.words], look_in: 'post' } }, { hide: { max_reads: 1 }, replies: { enabled: false } });
             await markify.open(listing);
             await expect(toggle(page)).toHaveText('🙈 1 hidden', { timeout: 20_000 });
             await expect(row(page, post.thread)).toBeHidden();
             await toggle(page).click();
             await expect(note(page, post.thread)).toContainText(post.words);
+            expect(reads()).toBe(1);
             expect(markify.apiRequests(post.request)).toHaveLength(1);
             await reload(markify, page);
             await expect(toggle(page)).toContainText('1 hidden');
-            expect(markify.apiRequests(post.request)).toHaveLength(1);
+            // The next visit goes on with the next thread and leaves this one alone.
+            await expect.poll(() => markify.apiRequests(post.request).length).toBe(2);
+            expect(reads()).toBe(1);
         });
 
         for (const [name, viewport] of Object.entries(SIZES)) {

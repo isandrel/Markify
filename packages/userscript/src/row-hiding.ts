@@ -140,10 +140,10 @@ export class RowHider implements RowHiding {
         button.title = L.hideHint;
         button.setAttribute('aria-label', L.hide(row.title));
         button.style.cssText = 'grid-area:1/2;background:none;border:0;border-radius:4px;box-shadow:none;margin:0;padding:0;min-width:24px;min-height:24px;font-size:14px;line-height:1;cursor:pointer;';
-        // Beside the checkbox; the other marks go below the two.
+        // Beside the checkbox, also for the Tab key; the other marks go below the two.
         wrapper.style.setProperty('--markify-saved', '2/1');
         wrapper.style.setProperty('--markify-replied', '2/2');
-        wrapper.append(button);
+        wrapper.firstElementChild!.after(button);
     }
 
     private placeNote(row: BatchRow, host: HTMLElement, hidden: Hidden | undefined): void {

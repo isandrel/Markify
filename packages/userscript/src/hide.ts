@@ -37,15 +37,17 @@ export async function loadMarks(store: ValueStorage = storage): Promise<HiddenMa
 /** Adds marks; of two for the same thread the later one counts. Nothing is removed. Returns how many changed something. */
 export function addMarks(incoming: HiddenMarks, store: ValueStorage = storage): Promise<number> {
     const task = writes.catch(() => undefined).then(async () => {
-        const marks = structuredClone(await loadMarks(store));
+        // Maps, because a backup file can name a site or thread anything.
+        const marks = new Map(Object.entries(await loadMarks(store)).map(([site, threads]) => [site, new Map(Object.entries(threads))]));
         let changed = 0;
         for (const [site, threads] of Object.entries(incoming)) for (const [id, mark] of Object.entries(threads)) {
-            const known = marks[site]?.[id];
+            const here = marks.get(site) ?? new Map<string, HiddenMark>();
+            const known = here.get(id);
             if (known && Date.parse(known.at) >= Date.parse(mark.at)) continue;
-            marks[site] = { ...marks[site], [id]: mark };
+            marks.set(site, here.set(id, mark));
             changed++;
         }
-        if (changed) await store.setValue(HIDDEN_STORAGE_KEY, marks);
+        if (changed) await store.setValue(HIDDEN_STORAGE_KEY, Object.fromEntries([...marks].map(([site, threads]) => [site, Object.fromEntries(threads)])));
         return changed;
     });
     writes = task;

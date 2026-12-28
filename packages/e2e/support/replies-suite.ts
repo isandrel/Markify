@@ -82,6 +82,8 @@ export function repliesSuite({ id, listing, several, single, none, requests, sig
             await expect(card(page)).toHaveCount(0);
 
             await page.locator(`[data-item-id="${several.thread}"]`).focus();
+            // The button that hides the thread stands between the two.
+            await page.keyboard.press('Tab');
             await page.keyboard.press('Tab');
             await expect(mark(page, several.thread)).toBeFocused();
             await expect(card(page)).toBeVisible();
