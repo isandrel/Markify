@@ -26,10 +26,31 @@ jsep.removeAllLiterals();
 for (const [words, strength] of [[['or', 'OR'], OR], [['and', 'AND'], AND], [ruleOperatorNames, COMPARE]] as const) for (const word of words) jsep.addBinaryOp(word, strength);
 for (const word of ['not', 'NOT']) jsep.addUnaryOp(word);
 
-/** Quotation marks and brackets as Chinese keyboards write them, outside quoted words and patterns. */
-const SIGNS: Record<string, string> = { '（': '(', '）': ')', '【': '[', '】': ']', '，': ',', '、': ',', '＞': '>', '＜': '<', '＝': '=', '　': ' ' };
-const withPlainSigns = (text: string): string => text.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/(?:\\.|\[(?:\\.|[^\]\\])*\]|[^/\\\n])+\/|“[^”"]*”|[（）【】，、＞＜＝　]/g,
-    part => (part.startsWith('“') ? `"${part.slice(1, -1).replace(/\\/g, '\\\\')}"` : SIGNS[part] ?? part));
+/** Signs as Chinese keyboards write them. */
+const SIGNS: Record<string, string> = { '（': '(', '）': ')', '【': '[', '】': ']', '，': ',', '、': ',', '＞': '>', '＜': '<', '＝': '=', '　': ' ', '“': '"', '”': '"' };
+/** Changes those signs outside quoted words and patterns; every other character keeps its place. */
+function withPlainSigns(text: string): string {
+    let plain = '';
+    /** The sign that ends the quoted words or the pattern, and whether a [set] of the pattern is open. */
+    let end = '', inSet = false;
+    for (let index = 0; index < text.length; index++) {
+        const sign = text[index];
+        if (!end) {
+            if ('"\'/“'.includes(sign)) end = sign === '“' ? '”' : sign;
+            plain += SIGNS[sign] ?? sign;
+        } else if (sign === '\\' && end !== '”') {
+            plain += text.slice(index, ++index + 1);
+        } else if (sign === end && !inSet) {
+            plain += SIGNS[sign] ?? sign;
+            end = '';
+        } else {
+            if (end === '/') inSet = sign === '[' || (inSet && sign !== ']');
+            // Between Chinese quotation marks these two are ordinary characters.
+            plain += end === '”' && (sign === '"' || sign === '\\') ? `\\${sign}` : sign;
+        }
+    }
+    return plain;
+}
 
 function own(node: jsep.Expression | null): Expression {
     const expression = node as jsep.CoreExpression | null;

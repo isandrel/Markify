@@ -15,7 +15,7 @@ import { formatRuleList, hideLimits, mergeHideRules, parseRuleList, repliesLimit
 import { DIALOG_STYLE as STYLE, escape, mountDialog, t } from './dialog';
 import { isHistoryBackup } from './utils/download-history';
 import type { HiddenThread } from './hide';
-import { RuleEditor, newRuleId, type OpenList, type Rule } from './rule-editor';
+import { RuleEditor, isRule, newRuleId, type OpenList, type Rule } from './rule-editor';
 
 export interface HistoryEntry { id: string; site: string; title: string; downloadedAt: string; type: string }
 
@@ -238,7 +238,7 @@ export async function showSettings(host: SettingsHost): Promise<void> {
             const rules: Record<string, Rule> = layer.hide?.rules ?? {};
             const below = rulesBelow(site);
             for (const [id, rule] of Object.entries(rules)) {
-                if (!rule.pages || below[id]) continue;
+                if (!isRule(rule) || below[id]) continue;
                 if (!rule.name && !rule.when) delete rules[id];
                 else if (!rule.name || !rule.when) throw new Error(L.ruleIncomplete);
             }
@@ -351,7 +351,7 @@ export async function showSettings(host: SettingsHost): Promise<void> {
     }
 
     const fail = (error: unknown) => {
-        const box = root.querySelector('.error');
+        const box = root.querySelector('footer .error');
         if (box) box.textContent = error instanceof Error ? error.message : String(error);
     };
     const overrides = () => ({ schema_version: 1, global: prune(draft.global), sites: Object.fromEntries(Object.entries(draft.sites).map(([id, layer]) => [id, prune(layer)]).filter(([, layer]) => Object.keys(layer as Layer).length)) });
@@ -390,7 +390,7 @@ export async function showSettings(host: SettingsHost): Promise<void> {
                 collect();
                 const layer = layerOf(scope);
                 const rules: Record<string, Rule> = { ...layer.hide?.rules };
-                for (const rule of added) rules[Object.keys(rules).find(id => rules[id].pages && rules[id].name === rule.name) ?? newRuleId()] = rule;
+                for (const rule of added) rules[Object.keys(rules).find(id => rules[id].name === rule.name) ?? newRuleId()] = rule;
                 layer.hide = { ...layer.hide, rules };
                 await render();
                 host.notify(L.rulesPasted(added.length));

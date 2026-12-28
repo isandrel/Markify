@@ -57,11 +57,12 @@ describe('what a rule means', () => {
 describe('the text of a rule', () => {
     test('Chinese quotation marks, brackets and commas are fine; inside quotation marks nothing changes', () => {
         expect(parseRule('title contains 【“吉他”，“钢琴”】 and （region is “上海”）')).toEqual(parseRule('title contains ["吉他", "钢琴"] and (region is "上海")'));
+        expect(parseRule('title contains “say "hi"、a\\b” and post matches /[/（]、\\/“/')).toEqual({ all: [{ field: 'title', op: 'contains', values: ['say "hi"、a\\b'] }, { field: 'post', op: 'matches', values: ['[/（]、\\/“'] }] });
         expect(parseRule('"（二手）"')).toEqual({ field: 'text', op: 'contains', values: ['（二手）'] });
     });
 
     test.each([
-        ['', 'The rule is empty'], ['title contains "a', 'quotation mark is not closed'], ['(title contains "a"', 'bracket is not closed'], ['title contains ["a", "b"', 'bracket is not closed'],
+        ['', 'The rule is empty'], ['title contains "a', 'quotation mark is not closed'], ['title contains “a', 'quotation mark is not closed'], ['(title contains "a"', 'bracket is not closed'], ['title contains ["a", "b"', 'bracket is not closed'],
         ['title matches /a', 'needs a slash at its end'], ['title matches /(/', 'This pattern does not work'], ['title matches "a"', 'needs a pattern between slashes'],
         ['title contains', 'missing after “contains”'], ['title contains "a" and', 'missing after “and”'], ['title', 'missing after “title”'], ['not', 'missing after “not”'],
         ['titel contains "a"', '“titel” is not something a rule can look at'], ['title contians "a"', '“contians” does not go with title'],

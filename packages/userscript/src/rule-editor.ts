@@ -29,6 +29,8 @@ export interface RuleEditorOptions {
 
 const OWN_RULE = 'user-';
 export const newRuleId = () => `${OWN_RULE}${crypto.randomUUID().slice(0, 8)}`;
+/** Whether this is a rule, not a change to one that is not there (any more). */
+export const isRule = (rule: Rule) => rule.name !== undefined || rule.pages !== undefined;
 /** Threads named under a rule; the rest are counted. */
 const NAMED = 12;
 const say = (label: { en: string; zh: string }) => t(label.en, label.zh);
@@ -82,10 +84,9 @@ export class RuleEditor {
         const { container, inherited, own } = options;
         for (const [id, rule] of Object.entries(inherited)) this.off.set(id, (own[id]?.enabled ?? rule.enabled) === false);
         for (const [id, rule] of Object.entries(own)) {
-            // A change to a rule that is not there (any more) has nothing to show.
-            if (inherited[id] || !rule.pages) continue;
+            if (inherited[id] || !isRule(rule)) continue;
             const when = rule.when ?? '';
-            this.drafts.set(id, { enabled: rule.enabled !== false, name: rule.name ?? '', when, pages: rule.pages, ...read(when) });
+            this.drafts.set(id, { enabled: rule.enabled !== false, name: rule.name ?? '', when, pages: rule.pages ?? [], ...read(when) });
         }
         container.innerHTML = [...Object.entries(inherited).map(([id, rule]) => this.inheritedCard(id, rule)), ...[...this.drafts].map(([id, draft]) => this.card(id, draft))].join('');
         for (const id of this.drafts.keys()) this.preview(id);

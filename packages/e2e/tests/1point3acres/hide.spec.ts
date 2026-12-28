@@ -22,6 +22,7 @@ test.describe('rules on a board', () => {
         await markify.open(BOARD);
         await expect(page.locator('.markify-batch-checkbox')).toHaveCount(musicIds.length);
         expect(markify.apiRequests(posts)).toHaveLength(0);
+        await expect(row(page, '1002').locator('.markify-reply-indicator')).toBeVisible();
         await markify.runMenu('Settings');
         await settings(page, '[data-action="rule-add"]').click();
         await page.keyboard.type('Strings');
