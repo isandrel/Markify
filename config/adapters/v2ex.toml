@@ -75,6 +75,12 @@ exclude_selectors = ["#Rightbar"]
 activity_selector  = ".topic_info span[title]"
 activity_attribute = "title"
 
+# What a hide rule can look at; a topic without replies shows no number
+[batch.layouts.fields]
+author  = { selector = '.topic_info strong a[href^="/member/"]' }
+board   = { selector = ".topic_info a.node" }
+replies = { selector = "a.count_livid, a.count_orange" }
+
 [api]
 thread_endpoint = "{base_url}/api/topics/show.json?id={thread_id}"
 html_endpoint   = "{base_url}/t/{thread_id}?p={page}"                       # Supplements, tags and replies

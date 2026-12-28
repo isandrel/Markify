@@ -34,6 +34,15 @@ function activityOf(element: HTMLElement, layout: AdapterConfig['batch']['layout
     return undefined;
 }
 
+/** What the row shows of the fields a hide rule can look at; those it does not show are left out. */
+function fieldsOf(element: HTMLElement, layout: AdapterConfig['batch']['layouts'][number]): BatchRow['fields'] {
+    return Object.fromEntries(Object.entries(layout.fields).flatMap(([name, { selector, attribute }]) => {
+        const node = selector ? element.querySelector(selector) : element;
+        const value = (attribute ? node?.getAttribute(attribute) : node?.textContent)?.trim();
+        return value ? [[name, value]] : [];
+    }));
+}
+
 /** DOM behavior is selected by a validated profile; protocols remain injected. */
 export class ProfileBatchCapability implements BatchCapability {
     readonly document: Document;
@@ -87,7 +96,7 @@ export class ProfileBatchCapability implements BatchCapability {
                             // Reject structural fallback rows without a verified title node.
                             if (!title) continue;
                             seen.add(thread.id);
-                            rows.push({ id: thread.id, title, url: url.href, element, link, activity: activityOf(element, layout, this.profile.metadata?.utc_offset) });
+                            rows.push({ id: thread.id, title, url: url.href, element, link, activity: activityOf(element, layout, this.profile.metadata?.utc_offset), fields: fieldsOf(element, layout) });
                             break;
                         }
                     }

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseRule, rowFieldNames, upgradeRule } from '../rules';
 
 const text = z.string().min(1);
 const origin = z.url().refine(value => { const u = new URL(value); return u.origin === value && u.protocol === 'https:'; }, 'Expected an HTTPS origin without path');
@@ -49,6 +50,8 @@ export const layoutSchema = z.strictObject({
     empty_selector: text.optional(), loading_selector: text.optional(),
     /** A row's last activity time (marks downloaded threads that changed since), read from this attribute or the text. */
     activity_selector: text.optional(), activity_attribute: text.optional(),
+    /** Where a row shows what a hide rule can look at. Without `selector`: the row itself. */
+    fields: z.partialRecord(z.enum(rowFieldNames), z.strictObject({ selector: text.optional(), attribute: text.optional() })).default({}),
 });
 const regex = text.refine(value => { try { new RegExp(value, 'iu'); return true; } catch { return false; } }, 'Expected a valid regular expression');
 const watchFields = {
@@ -138,29 +141,20 @@ export const hideLimits = {
     max_reads: { min: 0, max: 100 },
     retry_minutes: { min: 5, max: 1440 },
 } as const;
-/** Where a rule looks: the thread's title, everything its row shows, or also the first post, which costs one request per thread. */
-export const hidePlaces = ['title', 'row', 'post'] as const;
-/** Words are found anywhere, ignoring case; `/…/` is a regular expression. */
-const words = z.string().trim().min(1).max(500).refine(value => { const own = /^\/(.+)\/$/.exec(value); if (!own) return true; try { new RegExp(own[1], 'iu'); return true; } catch { return false; } }, 'Expected a valid regular expression between the slashes');
-const ruleFields = {
+const ruleText = z.string().trim().min(1).max(10_000).superRefine((value, ctx) => {
+    try { parseRule(value); } catch (error) { ctx.addIssue({ code: 'custom', message: error instanceof Error ? error.message : String(error) }); }
+});
+const ruleParts = {
     enabled: z.boolean(),
     name: z.string().trim().min(1).max(80),
-    /** The name in Chinese, for rules that come with a profile. */
-    name_zh: z.string().trim().min(1).max(80),
-    look_in: z.enum(hidePlaces),
-    /** A thread that says any of these is hidden … */
-    any: z.array(words).min(1).max(100),
-    /** … unless it also says one of these. */
-    none: z.array(words).max(100),
-    /** Only on lists whose address holds one of these (`/forum/198`); without any, on every list. */
+    /** What a thread says to be hidden: `title contains "x" and not replies > 100` (see `rules/syntax.ts`). */
+    when: ruleText,
+    /** Only on lists whose address holds one of these (`/forum/42`); without any, on every list. */
     pages: z.array(z.string().trim().min(1).max(200)).max(50),
 };
-const ruleSchema = z.strictObject({
-    enabled: ruleFields.enabled.default(true),
-    name: ruleFields.name, name_zh: ruleFields.name_zh.optional(),
-    look_in: ruleFields.look_in.default('row'),
-    any: ruleFields.any, none: ruleFields.none.default([]), pages: ruleFields.pages.default([]),
-});
+const ruleSchema = z.strictObject({ enabled: ruleParts.enabled.default(true), name: ruleParts.name, when: ruleParts.when, pages: ruleParts.pages.default([]) });
+/** Rules as they are handed on: copied from one browser's settings and pasted into another's. */
+export const ruleListSchema = z.strictObject({ markify_rules: z.literal(1), rules: z.array(z.preprocess(upgradeRule, ruleSchema)).min(1).max(200) });
 const ruleId = z.string().regex(/^[a-z0-9][a-z0-9-]*$/, 'Expected lower-case letters, digits and dashes');
 const hideFields = {
     enabled: z.boolean(),
@@ -176,9 +170,9 @@ export const hideSchema = z.strictObject({
     icon: hideFields.icon.default('🙈'),
     max_reads: hideFields.max_reads.default(30),
     retry_minutes: hideFields.retry_minutes.default(120),
-    /** By id, so that a user's change of one rule survives an update of the others. */
+    /** The user's own, by id. Profiles bring none: what someone does not want to see is theirs to say. */
     rules: z.record(ruleId, ruleSchema).default({}),
-    /** How to read a thread's first post alone. Without it, rules that look there see only the row. */
+    /** How to read a thread's first post alone. Without it, what a rule says about the post stays open. */
     post: z.strictObject({
         endpoint: template(['base_url', 'thread_id']),
         /** Where the text is in a JSON answer; without it the answer is the text. */
@@ -191,8 +185,8 @@ export const hideSchema = z.strictObject({
         delay: z.strictObject({ min_ms: z.number().int().min(500).max(60000), max_ms: z.number().int().min(500).max(60000) }).default({ min_ms: 1500, max_ms: 3000 }),
     }).optional(),
 });
-/** For overrides: a rule holds only what the user changed of it. */
-export const hideOverrideSchema = z.strictObject({ ...hideFields, rules: z.record(ruleId, z.strictObject(ruleFields).partial()) }).partial();
+/** For overrides. A site's rule can change parts of one made for all sites. */
+export const hideOverrideSchema = z.strictObject({ ...hideFields, rules: z.record(ruleId, z.preprocess(upgradeRule, z.strictObject(ruleParts).partial())) }).partial();
 const bodyVars = ['title', 'author', 'posted_at', 'updated_at', 'downloaded_at', 'url', 'views', 'replies', 'favorites', 'frontmatter', 'date', 'content', 'comments', 'index', 'delimiter', 'count', 'nested', 'missing', 'reason', 'score', 'id', 'reply_to', 'stats', 'label', 'value'];
 export const templateBlockSchema = z.strictObject({ template: template(bodyVars) });
 /** `locked` is written in place of an answer the site shows only after unlocking it. */

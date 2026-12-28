@@ -134,7 +134,7 @@ function findComment(comments: RedditComment[] = [], id: string): RedditComment 
 export function shredditRows(ids: string[]): string {
     return ids.map(id => {
         const post = redditPosts[id];
-        return `<article class="w-full m-0" style="min-height:80px" aria-label="${escape(post.title)}"><shreddit-post id="t3_${id}" permalink="${permalink(id)}" post-title="${escape(post.title)}" author="${post.author}" comment-count="${total(post.comments) + total(post.more)}">`
+        return `<article class="w-full m-0" style="min-height:80px" aria-label="${escape(post.title)}"><shreddit-post id="t3_${id}" permalink="${permalink(id)}" post-title="${escape(post.title)}" author="${post.author}" subreddit-prefixed-name="r/${post.subreddit}" comment-count="${total(post.comments) + total(post.more)}">`
             + `<a slot="full-post-link" href="${permalink(id)}"><faceplate-screen-reader-content>${escape(post.title)}</faceplate-screen-reader-content></a>`
             + `<a slot="title" href="${permalink(id)}">${escape(post.title)}</a></shreddit-post></article>`;
     }).join('');
@@ -144,7 +144,7 @@ function oldRows(ids: string[]): string {
     return ids.map(id => {
         const post = redditPosts[id];
         const href = post.fields?.is_self === false && typeof post.fields.url === 'string' ? post.fields.url : permalink(id);
-        return `<div class="thing link" data-fullname="t3_${id}" data-permalink="${permalink(id)}"><p class="title"><a class="title" href="${href}">${escape(post.title)}</a></p>`
+        return `<div class="thing link" data-fullname="t3_${id}" data-permalink="${permalink(id)}" data-author="${post.author}" data-subreddit="${post.subreddit}" data-comments-count="${total(post.comments) + total(post.more)}"><p class="title"><a class="title" href="${href}">${escape(post.title)}</a></p>`
             + `<ul class="flat-list buttons"><li class="first"><a class="comments" href="${OLD_REDDIT}${permalink(id)}">${total(post.comments)} comments</a></li></ul></div>`;
     }).join('');
 }
