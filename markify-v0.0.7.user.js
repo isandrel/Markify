@@ -1159,7 +1159,7 @@
 			else defineBound(proto, key, desc.value);
 		}
 	}
-	function own(inst, key, value, enumerable = true) {
+	function own$1(inst, key, value, enumerable = true) {
 		Object.defineProperty(inst, key, {
 			configurable: true,
 			writable: true,
@@ -1169,7 +1169,7 @@
 		return value;
 	}
 	function hide(inst, key, value) {
-		return own(inst, key, value, false);
+		return own$1(inst, key, value, false);
 	}
 	function derived(computes, table) {
 		for (const key in computes) {
@@ -1178,10 +1178,10 @@
 				configurable: true,
 				enumerable: true,
 				get() {
-					return own(this, key, compute(this));
+					return own$1(this, key, compute(this));
 				},
 				set(value) {
-					own(this, key, value);
+					own$1(this, key, value);
 				}
 			});
 		}
@@ -1191,10 +1191,10 @@
 		Object.defineProperty(proto, key, {
 			configurable: true,
 			get() {
-				return this == null ? fn : own(this, key, fn.bind(this));
+				return this == null ? fn : own$1(this, key, fn.bind(this));
 			},
 			set(value) {
-				own(this, key, value);
+				own$1(this, key, value);
 			}
 		});
 	}
@@ -2662,6 +2662,7 @@
 	var $ZodNonOptional;
 	var $ZodCatch;
 	var $ZodPipe;
+	var $ZodPreprocess;
 	var $ZodReadonly;
 	var $ZodCustom;
 	var init_schemas$1 = __esmMin((() => {
@@ -2755,7 +2756,7 @@
 				return hide(this, "~standard", standardProps(this));
 			},
 			set "~standard"(value) {
-				own(this, "~standard", value);
+				own$1(this, "~standard", value);
 			}
 		});
 		toStandardResult = (r, ctx) => r.issues.length ? { issues: r.issues.map((iss) => finalizeIssue(iss, ctx, config())) } : { value: r.value };
@@ -3643,6 +3644,9 @@
 				if (left instanceof Promise) return left.then((left) => handlePipeResult(left, def.out, ctx));
 				return handlePipeResult(left, def.out, ctx);
 			};
+		});
+		$ZodPreprocess = $constructor("$ZodPreprocess", (inst, def) => {
+			$ZodPipe.init(inst, def);
 		});
 		$ZodReadonly = $constructor("$ZodReadonly", (inst, def) => {
 			$ZodType.init(inst, def);
@@ -5611,6 +5615,15 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			...normalizeParams(params)
 		});
 	}
+	function partialRecord(keyType, valueType, params) {
+		return new ZodRecord({
+			type: "record",
+			keyType,
+			valueType,
+			...normalizeParams(params),
+			partial: true
+		});
+	}
 	function _enum(values, params) {
 		const entries = Array.isArray(values) ? Object.fromEntries(values.map((v) => [v, v])) : values;
 		return new ZodEnum({
@@ -5619,7 +5632,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			...normalizeParams(params)
 		});
 	}
-	function literal$1(value, params) {
+	function literal$2(value, params) {
 		return new ZodLiteral({
 			type: "literal",
 			values: Array.isArray(value) ? value : [value],
@@ -5701,6 +5714,13 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	function superRefine(fn, params) {
 		return _superRefine(fn, params);
 	}
+	function preprocess(fn, schema) {
+		return new ZodPreprocess({
+			type: "pipe",
+			in: transform(fn),
+			out: schema
+		});
+	}
 	var ZodType;
 	var _ZodString;
 	var ZodString;
@@ -5749,6 +5769,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	var ZodNonOptional;
 	var ZodCatch;
 	var ZodPipe;
+	var ZodPreprocess;
 	var ZodReadonly;
 	var ZodCustom;
 	var init_schemas = __esmMin((() => {
@@ -5867,7 +5888,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				});
 			},
 			set "~standard"(value) {
-				own(this, "~standard", value);
+				own$1(this, "~standard", value);
 			},
 			parse: function _parse(data, params) {
 				return parse$1(this, data, params, { callee: _parse });
@@ -5885,7 +5906,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				return this?.safeParseAsync;
 			},
 			set spa(value) {
-				own(this, "spa", value);
+				own$1(this, "spa", value);
 			},
 			validate(data, params) {
 				return validate(this, data, params);
@@ -6456,6 +6477,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			inst.in = def.in;
 			inst.out = def.out;
 		});
+		ZodPreprocess = $constructor("ZodPreprocess", (inst, def) => {
+			ZodPipe.init(inst, def);
+			$ZodPreprocess.init(inst, def);
+		});
 		ZodReadonly = $constructor("ZodReadonly", (inst, def) => {
 			$ZodReadonly.init(inst, def);
 			ZodType.init(inst, def);
@@ -6487,6 +6512,1240 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	var init_zod = __esmMin((() => {
 		init_external();
 		init_external();
+	}));
+	function expression(source) {
+		let known = expressions.get(source);
+		if (!known) expressions.set(source, known = new RegExp(source, "iu"));
+		return known;
+	}
+	var fields;
+	var ruleFields;
+	var ruleFieldNames;
+	var rowFieldNames;
+	var plain$1;
+	var expressions;
+	var literal$1;
+	var search;
+	var operators;
+	var ruleOperators;
+	var ruleOperatorNames;
+	var init_registry = __esmMin((() => {
+		fields = {
+			text: {
+				kind: "text",
+				from: "list",
+				label: {
+					en: "Anything on the list",
+					zh: "列表上的任何内容"
+				}
+			},
+			anywhere: {
+				kind: "text",
+				from: "fields",
+				of: ["text", "post"],
+				label: {
+					en: "The list or the first post",
+					zh: "列表或正文"
+				}
+			},
+			title: {
+				kind: "text",
+				from: "list",
+				label: {
+					en: "Title",
+					zh: "标题"
+				}
+			},
+			post: {
+				kind: "text",
+				from: "post",
+				label: {
+					en: "First post",
+					zh: "正文"
+				}
+			},
+			region: {
+				kind: "text",
+				from: "row",
+				label: {
+					en: "Region",
+					zh: "地区"
+				}
+			},
+			author: {
+				kind: "text",
+				from: "row",
+				label: {
+					en: "Author",
+					zh: "作者"
+				}
+			},
+			board: {
+				kind: "text",
+				from: "row",
+				label: {
+					en: "Board",
+					zh: "板块"
+				}
+			},
+			replies: {
+				kind: "number",
+				from: "row",
+				label: {
+					en: "Replies",
+					zh: "回复数"
+				}
+			}
+		};
+		ruleFields = fields;
+		ruleFieldNames = Object.keys(fields);
+		rowFieldNames = ruleFieldNames.filter((name) => fields[name].from === "row");
+		plain$1 = (text) => text.normalize("NFKC").replace(/\s+/g, " ").trim();
+		expressions = new Map();
+		literal$1 = (text) => text.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
+		search = (text, source) => {
+			const match = expression(source).exec(text);
+			return match ? [match.index, match.index + match[0].length] : void 0;
+		};
+		operators = {
+			contains: {
+				kind: "text",
+				label: {
+					en: "contains",
+					zh: "包含"
+				},
+				not: {
+					en: "does not contain",
+					zh: "不包含"
+				},
+				find: (text, value) => search(text, literal$1(plain$1(value)))
+			},
+			is: {
+				kind: "text",
+				label: {
+					en: "is exactly",
+					zh: "等于"
+				},
+				not: {
+					en: "is not",
+					zh: "不等于"
+				},
+				find: (text, value) => search(text, `^${literal$1(plain$1(value))}$`)
+			},
+			matches: {
+				kind: "text",
+				pattern: true,
+				label: {
+					en: "matches the pattern",
+					zh: "符合正则"
+				},
+				not: {
+					en: "does not match the pattern",
+					zh: "不符合正则"
+				},
+				find: search
+			},
+			">": {
+				kind: "number",
+				label: {
+					en: "more than",
+					zh: "多于"
+				},
+				holds: (number, value) => number > value
+			},
+			">=": {
+				kind: "number",
+				label: {
+					en: "at least",
+					zh: "至少"
+				},
+				holds: (number, value) => number >= value
+			},
+			"<": {
+				kind: "number",
+				label: {
+					en: "fewer than",
+					zh: "少于"
+				},
+				holds: (number, value) => number < value
+			},
+			"<=": {
+				kind: "number",
+				label: {
+					en: "at most",
+					zh: "至多"
+				},
+				holds: (number, value) => number <= value
+			},
+			"=": {
+				kind: "number",
+				label: {
+					en: "exactly",
+					zh: "正好"
+				},
+				holds: (number, value) => number === value
+			}
+		};
+		ruleOperators = operators;
+		ruleOperatorNames = Object.keys(operators);
+	}));
+	var RuleSyntaxError;
+	var fieldList;
+	var problems;
+	var wrong;
+	var init_problems = __esmMin((() => {
+		init_registry();
+		RuleSyntaxError = class extends Error {
+			text;
+			at;
+			constructor(text, at) {
+				super(at === void 0 ? text.en : `${text.en} (at character ${at + 1})`);
+				this.text = text;
+				this.at = at;
+				this.name = "RuleSyntaxError";
+			}
+		};
+		fieldList = ruleFieldNames.join(", ");
+		problems = {
+			empty: () => ({
+				en: "The rule is empty",
+				zh: "规则是空的"
+			}),
+			quote: () => ({
+				en: "A quotation mark is not closed",
+				zh: "引号没有成对"
+			}),
+			bracket: () => ({
+				en: "A bracket is not closed",
+				zh: "括号没有成对"
+			}),
+			slash: () => ({
+				en: "A pattern needs a slash at its end: /…/",
+				zh: "正则表达式末尾缺少斜杠：/…/"
+			}),
+			pattern: (reason) => ({
+				en: `This pattern does not work: ${reason}`,
+				zh: `正则表达式有误：${reason}`
+			}),
+			sign: (sign) => ({
+				en: `“${sign}” cannot stand here; put words with signs in quotation marks`,
+				zh: `这里不能写“${sign}”；带符号的词要加引号`
+			}),
+			between: (word) => ({
+				en: `Before “${word}” there must be “and” or “or”; words with spaces need quotation marks`,
+				zh: `“${word}”前面要写 and 或 or；带空格的词要加引号`
+			}),
+			after: (word) => ({
+				en: `Something is missing after “${word}”`,
+				zh: `“${word}”后面缺少内容`
+			}),
+			not: () => ({
+				en: "“not” goes before the field: not title contains \"word\"",
+				zh: "not 要写在最前面：not title contains \"词\""
+			}),
+			field: (word) => ({
+				en: `“${word}” is not something a rule can look at. Use one of: ${fieldList}`,
+				zh: `不认识“${word}”。可以用：${fieldList}`
+			}),
+			operator: (field, op, use) => ({
+				en: `“${op}” does not go with ${field}. Use one of: ${use}`,
+				zh: `${field} 不能用“${op}”。可以用：${use}`
+			}),
+			words: (op) => ({
+				en: `“${op}” needs words in quotation marks`,
+				zh: `“${op}”后面要写带引号的词`
+			}),
+			slashes: (op) => ({
+				en: `“${op}” needs a pattern between slashes: /…/`,
+				zh: `“${op}”后面要写斜杠之间的正则表达式：/…/`
+			}),
+			number: (op) => ({
+				en: `“${op}” needs a number`,
+				zh: `“${op}”后面要写数字`
+			}),
+			form: () => ({
+				en: "This is not a condition. Example: title contains \"word\"",
+				zh: "这不是一个条件。例如：title contains \"词\""
+			})
+		};
+		wrong = (text, at) => {
+			throw new RuleSyntaxError(text, at);
+		};
+	}));
+	var Hooks;
+	var Plugins;
+	var Jsep;
+	var hooks;
+	var jsep;
+	var stdClassProps;
+	var CONDITIONAL_EXP;
+	var init_jsep = __esmMin((() => {
+		Hooks = class {
+			add(name, callback, first) {
+				if (typeof arguments[0] != "string") for (let name in arguments[0]) this.add(name, arguments[0][name], arguments[1]);
+				else (Array.isArray(name) ? name : [name]).forEach(function(name) {
+					this[name] = this[name] || [];
+					if (callback) this[name][first ? "unshift" : "push"](callback);
+				}, this);
+			}
+			run(name, env) {
+				this[name] = this[name] || [];
+				this[name].forEach(function(callback) {
+					callback.call(env && env.context ? env.context : env, env);
+				});
+			}
+		};
+		Plugins = class {
+			constructor(jsep) {
+				this.jsep = jsep;
+				this.registered = {};
+			}
+			register(...plugins) {
+				plugins.forEach((plugin) => {
+					if (typeof plugin !== "object" || !plugin.name || !plugin.init) throw new Error("Invalid JSEP plugin format");
+					if (this.registered[plugin.name]) return;
+					plugin.init(this.jsep);
+					this.registered[plugin.name] = plugin;
+				});
+			}
+		};
+		Jsep = class Jsep {
+			static get version() {
+				return "1.6.0";
+			}
+			static toString() {
+				return "JavaScript Expression Parser (JSEP) v" + Jsep.version;
+			}
+			static addUnaryOp(op_name) {
+				Jsep.max_unop_len = Math.max(op_name.length, Jsep.max_unop_len);
+				Jsep.unary_ops[op_name] = 1;
+				return Jsep;
+			}
+			static addBinaryOp(op_name, precedence, isRightAssociative) {
+				Jsep.max_binop_len = Math.max(op_name.length, Jsep.max_binop_len);
+				Jsep.binary_ops[op_name] = precedence;
+				if (isRightAssociative) Jsep.right_associative.add(op_name);
+				else Jsep.right_associative.delete(op_name);
+				return Jsep;
+			}
+			static addIdentifierChar(char) {
+				Jsep.additional_identifier_chars.add(char);
+				return Jsep;
+			}
+			static addLiteral(literal_name, literal_value) {
+				Jsep.literals[literal_name] = literal_value;
+				return Jsep;
+			}
+			static removeUnaryOp(op_name) {
+				delete Jsep.unary_ops[op_name];
+				if (op_name.length === Jsep.max_unop_len) Jsep.max_unop_len = Jsep.getMaxKeyLen(Jsep.unary_ops);
+				return Jsep;
+			}
+			static removeAllUnaryOps() {
+				Jsep.unary_ops = {};
+				Jsep.max_unop_len = 0;
+				return Jsep;
+			}
+			static removeIdentifierChar(char) {
+				Jsep.additional_identifier_chars.delete(char);
+				return Jsep;
+			}
+			static removeBinaryOp(op_name) {
+				delete Jsep.binary_ops[op_name];
+				if (op_name.length === Jsep.max_binop_len) Jsep.max_binop_len = Jsep.getMaxKeyLen(Jsep.binary_ops);
+				Jsep.right_associative.delete(op_name);
+				return Jsep;
+			}
+			static removeAllBinaryOps() {
+				Jsep.binary_ops = {};
+				Jsep.max_binop_len = 0;
+				return Jsep;
+			}
+			static removeLiteral(literal_name) {
+				delete Jsep.literals[literal_name];
+				return Jsep;
+			}
+			static removeAllLiterals() {
+				Jsep.literals = {};
+				return Jsep;
+			}
+			get char() {
+				return this.expr.charAt(this.index);
+			}
+			get code() {
+				return this.expr.charCodeAt(this.index);
+			}
+			constructor(expr) {
+				this.expr = expr;
+				this.index = 0;
+			}
+			static parse(expr) {
+				return new Jsep(expr).parse();
+			}
+			static getMaxKeyLen(obj) {
+				return Math.max(0, ...Object.keys(obj).map((k) => k.length));
+			}
+			static isDecimalDigit(ch) {
+				return ch >= 48 && ch <= 57;
+			}
+			static binaryPrecedence(op_val) {
+				return Jsep.binary_ops[op_val] || 0;
+			}
+			static isIdentifierStart(ch) {
+				return ch >= 65 && ch <= 90 || ch >= 97 && ch <= 122 || ch >= 128 && !Jsep.binary_ops[String.fromCharCode(ch)] || Jsep.additional_identifier_chars.has(String.fromCharCode(ch));
+			}
+			static isIdentifierPart(ch) {
+				return Jsep.isIdentifierStart(ch) || Jsep.isDecimalDigit(ch);
+			}
+			throwError(message) {
+				const error = new Error(message + " at character " + this.index);
+				error.index = this.index;
+				error.description = message;
+				throw error;
+			}
+			runHook(name, node) {
+				if (Jsep.hooks[name]) {
+					const env = {
+						context: this,
+						node
+					};
+					Jsep.hooks.run(name, env);
+					return env.node;
+				}
+				return node;
+			}
+			searchHook(name) {
+				if (Jsep.hooks[name]) {
+					const env = { context: this };
+					Jsep.hooks[name].find(function(callback) {
+						callback.call(env.context, env);
+						return env.node;
+					});
+					return env.node;
+				}
+			}
+			gobbleSpaces() {
+				let ch = this.code;
+				while (ch === Jsep.SPACE_CODE || ch === Jsep.TAB_CODE || ch === Jsep.LF_CODE || ch === Jsep.CR_CODE) ch = this.expr.charCodeAt(++this.index);
+				this.runHook("gobble-spaces");
+			}
+			parse() {
+				this.runHook("before-all");
+				const nodes = this.gobbleExpressions();
+				const node = nodes.length === 1 ? nodes[0] : {
+					type: Jsep.COMPOUND,
+					body: nodes
+				};
+				return this.runHook("after-all", node);
+			}
+			gobbleExpressions(untilICode) {
+				let nodes = [], ch_i, node;
+				while (this.index < this.expr.length) {
+					ch_i = this.code;
+					if (ch_i === Jsep.SEMCOL_CODE || ch_i === Jsep.COMMA_CODE) this.index++;
+					else if (node = this.gobbleExpression()) nodes.push(node);
+					else if (this.index < this.expr.length) {
+						if (ch_i === untilICode) break;
+						this.throwError("Unexpected \"" + this.char + "\"");
+					}
+				}
+				return nodes;
+			}
+			gobbleExpression() {
+				const node = this.searchHook("gobble-expression") || this.gobbleBinaryExpression();
+				this.gobbleSpaces();
+				return this.runHook("after-expression", node);
+			}
+			gobbleBinaryOp() {
+				this.gobbleSpaces();
+				let to_check = this.expr.substr(this.index, Jsep.max_binop_len);
+				let tc_len = to_check.length;
+				while (tc_len > 0) {
+					if (Jsep.binary_ops.hasOwnProperty(to_check) && (!Jsep.isIdentifierStart(this.code) || this.index + to_check.length < this.expr.length && !Jsep.isIdentifierPart(this.expr.charCodeAt(this.index + to_check.length)))) {
+						this.index += tc_len;
+						return to_check;
+					}
+					to_check = to_check.substr(0, --tc_len);
+				}
+				return false;
+			}
+			gobbleBinaryExpression() {
+				let node, biop, prec, stack, biop_info, left, right, i, cur_biop;
+				left = this.gobbleToken();
+				if (!left) return left;
+				biop = this.gobbleBinaryOp();
+				if (!biop) return left;
+				biop_info = {
+					value: biop,
+					prec: Jsep.binaryPrecedence(biop),
+					right_a: Jsep.right_associative.has(biop)
+				};
+				right = this.gobbleToken();
+				if (!right) this.throwError("Expected expression after " + biop);
+				stack = [
+					left,
+					biop_info,
+					right
+				];
+				while (biop = this.gobbleBinaryOp()) {
+					prec = Jsep.binaryPrecedence(biop);
+					if (prec === 0) {
+						this.index -= biop.length;
+						break;
+					}
+					biop_info = {
+						value: biop,
+						prec,
+						right_a: Jsep.right_associative.has(biop)
+					};
+					cur_biop = biop;
+					const comparePrev = (prev) => biop_info.right_a && prev.right_a ? prec > prev.prec : prec <= prev.prec;
+					while (stack.length > 2 && comparePrev(stack[stack.length - 2])) {
+						right = stack.pop();
+						biop = stack.pop().value;
+						left = stack.pop();
+						node = {
+							type: Jsep.BINARY_EXP,
+							operator: biop,
+							left,
+							right
+						};
+						stack.push(node);
+					}
+					node = this.gobbleToken();
+					if (!node) this.throwError("Expected expression after " + cur_biop);
+					stack.push(biop_info, node);
+				}
+				i = stack.length - 1;
+				node = stack[i];
+				while (i > 1) {
+					node = {
+						type: Jsep.BINARY_EXP,
+						operator: stack[i - 1].value,
+						left: stack[i - 2],
+						right: node
+					};
+					i -= 2;
+				}
+				return node;
+			}
+			gobbleToken() {
+				let ch, to_check, tc_len, node;
+				this.gobbleSpaces();
+				node = this.searchHook("gobble-token");
+				if (node) return this.runHook("after-token", node);
+				ch = this.code;
+				if (Jsep.isDecimalDigit(ch) || ch === Jsep.PERIOD_CODE) return this.gobbleNumericLiteral();
+				if (ch === Jsep.SQUOTE_CODE || ch === Jsep.DQUOTE_CODE) node = this.gobbleStringLiteral();
+				else if (ch === Jsep.OBRACK_CODE) node = this.gobbleArray();
+				else {
+					to_check = this.expr.substr(this.index, Jsep.max_unop_len);
+					tc_len = to_check.length;
+					while (tc_len > 0) {
+						if (Jsep.unary_ops.hasOwnProperty(to_check) && (!Jsep.isIdentifierStart(this.code) || this.index + to_check.length < this.expr.length && !Jsep.isIdentifierPart(this.expr.charCodeAt(this.index + to_check.length)))) {
+							this.index += tc_len;
+							const argument = this.gobbleToken();
+							if (!argument) this.throwError("missing unaryOp argument");
+							return this.runHook("after-token", {
+								type: Jsep.UNARY_EXP,
+								operator: to_check,
+								argument,
+								prefix: true
+							});
+						}
+						to_check = to_check.substr(0, --tc_len);
+					}
+					if (Jsep.isIdentifierStart(ch)) {
+						node = this.gobbleIdentifier();
+						if (Jsep.literals.hasOwnProperty(node.name)) node = {
+							type: Jsep.LITERAL,
+							value: Jsep.literals[node.name],
+							raw: node.name
+						};
+						else if (node.name === Jsep.this_str) node = { type: Jsep.THIS_EXP };
+					} else if (ch === Jsep.OPAREN_CODE) node = this.gobbleGroup();
+				}
+				if (!node) return this.runHook("after-token", false);
+				node = this.gobbleTokenProperty(node);
+				return this.runHook("after-token", node);
+			}
+			gobbleTokenProperty(node) {
+				this.gobbleSpaces();
+				let ch = this.code;
+				while (ch === Jsep.PERIOD_CODE || ch === Jsep.OBRACK_CODE || ch === Jsep.OPAREN_CODE || ch === Jsep.QUMARK_CODE) {
+					let optional;
+					if (ch === Jsep.QUMARK_CODE) {
+						if (this.expr.charCodeAt(this.index + 1) !== Jsep.PERIOD_CODE) break;
+						optional = true;
+						this.index += 2;
+						this.gobbleSpaces();
+						ch = this.code;
+					}
+					this.index++;
+					if (ch === Jsep.OBRACK_CODE) {
+						node = {
+							type: Jsep.MEMBER_EXP,
+							computed: true,
+							object: node,
+							property: this.gobbleExpression()
+						};
+						if (!node.property) this.throwError("Unexpected \"" + this.char + "\"");
+						this.gobbleSpaces();
+						ch = this.code;
+						if (ch !== Jsep.CBRACK_CODE) this.throwError("Unclosed [");
+						this.index++;
+					} else if (ch === Jsep.OPAREN_CODE) node = {
+						type: Jsep.CALL_EXP,
+						"arguments": this.gobbleArguments(Jsep.CPAREN_CODE),
+						callee: node
+					};
+					else if (ch === Jsep.PERIOD_CODE || optional) {
+						if (optional) this.index--;
+						this.gobbleSpaces();
+						node = {
+							type: Jsep.MEMBER_EXP,
+							computed: false,
+							object: node,
+							property: this.gobbleIdentifier()
+						};
+					}
+					if (optional) node.optional = true;
+					this.gobbleSpaces();
+					ch = this.code;
+				}
+				return node;
+			}
+			gobbleNumericLiteral() {
+				let number = "", ch, chCode;
+				while (Jsep.isDecimalDigit(this.code)) number += this.expr.charAt(this.index++);
+				if (this.code === Jsep.PERIOD_CODE) {
+					number += this.expr.charAt(this.index++);
+					while (Jsep.isDecimalDigit(this.code)) number += this.expr.charAt(this.index++);
+				}
+				ch = this.char;
+				if (ch === "e" || ch === "E") {
+					number += this.expr.charAt(this.index++);
+					ch = this.char;
+					if (ch === "+" || ch === "-") number += this.expr.charAt(this.index++);
+					while (Jsep.isDecimalDigit(this.code)) number += this.expr.charAt(this.index++);
+					if (!Jsep.isDecimalDigit(this.expr.charCodeAt(this.index - 1))) this.throwError("Expected exponent (" + number + this.char + ")");
+				}
+				chCode = this.code;
+				if (Jsep.isIdentifierStart(chCode)) this.throwError("Variable names cannot start with a number (" + number + this.char + ")");
+				else if (chCode === Jsep.PERIOD_CODE || number.length === 1 && number.charCodeAt(0) === Jsep.PERIOD_CODE) this.throwError("Unexpected period");
+				return {
+					type: Jsep.LITERAL,
+					value: parseFloat(number),
+					raw: number
+				};
+			}
+			gobbleStringLiteral() {
+				let str = "";
+				const startIndex = this.index;
+				const quote = this.expr.charAt(this.index++);
+				let closed = false;
+				while (this.index < this.expr.length) {
+					let ch = this.expr.charAt(this.index++);
+					if (ch === quote) {
+						closed = true;
+						break;
+					} else if (ch === "\\") {
+						ch = this.expr.charAt(this.index++);
+						switch (ch) {
+							case "n":
+								str += "\n";
+								break;
+							case "r":
+								str += "\r";
+								break;
+							case "t":
+								str += "	";
+								break;
+							case "b":
+								str += "\b";
+								break;
+							case "f":
+								str += "\f";
+								break;
+							case "v":
+								str += "\v";
+								break;
+							default: str += ch;
+						}
+					} else str += ch;
+				}
+				if (!closed) this.throwError("Unclosed quote after \"" + str + "\"");
+				return {
+					type: Jsep.LITERAL,
+					value: str,
+					raw: this.expr.substring(startIndex, this.index)
+				};
+			}
+			gobbleIdentifier() {
+				let ch = this.code, start = this.index;
+				if (Jsep.isIdentifierStart(ch)) this.index++;
+				else this.throwError("Unexpected " + this.char);
+				while (this.index < this.expr.length) {
+					ch = this.code;
+					if (Jsep.isIdentifierPart(ch)) this.index++;
+					else break;
+				}
+				return {
+					type: Jsep.IDENTIFIER,
+					name: this.expr.slice(start, this.index)
+				};
+			}
+			gobbleArguments(termination) {
+				const args = [];
+				let closed = false;
+				let separator_count = 0;
+				while (this.index < this.expr.length) {
+					this.gobbleSpaces();
+					let ch_i = this.code;
+					if (ch_i === termination) {
+						closed = true;
+						this.index++;
+						if (termination === Jsep.CPAREN_CODE && separator_count && separator_count >= args.length) this.throwError("Unexpected token " + String.fromCharCode(termination));
+						break;
+					} else if (ch_i === Jsep.COMMA_CODE) {
+						this.index++;
+						separator_count++;
+						if (separator_count !== args.length) {
+							if (termination === Jsep.CPAREN_CODE) this.throwError("Unexpected token ,");
+							else if (termination === Jsep.CBRACK_CODE) for (let arg = args.length; arg < separator_count; arg++) args.push(null);
+						}
+					} else if (args.length !== separator_count && separator_count !== 0) this.throwError("Expected comma");
+					else {
+						const node = this.gobbleExpression();
+						if (!node || node.type === Jsep.COMPOUND) this.throwError("Expected comma");
+						args.push(node);
+					}
+				}
+				if (!closed) this.throwError("Expected " + String.fromCharCode(termination));
+				return args;
+			}
+			gobbleGroup() {
+				this.index++;
+				let nodes = this.gobbleExpressions(Jsep.CPAREN_CODE);
+				if (this.code === Jsep.CPAREN_CODE) {
+					this.index++;
+					if (nodes.length === 1) return nodes[0];
+					else if (!nodes.length) return false;
+					else return {
+						type: Jsep.SEQUENCE_EXP,
+						expressions: nodes
+					};
+				} else this.throwError("Unclosed (");
+			}
+			gobbleArray() {
+				this.index++;
+				return {
+					type: Jsep.ARRAY_EXP,
+					elements: this.gobbleArguments(Jsep.CBRACK_CODE)
+				};
+			}
+		};
+		hooks = new Hooks();
+		Object.assign(Jsep, {
+			hooks,
+			plugins: new Plugins(Jsep),
+			COMPOUND: "Compound",
+			SEQUENCE_EXP: "SequenceExpression",
+			IDENTIFIER: "Identifier",
+			MEMBER_EXP: "MemberExpression",
+			LITERAL: "Literal",
+			THIS_EXP: "ThisExpression",
+			CALL_EXP: "CallExpression",
+			UNARY_EXP: "UnaryExpression",
+			BINARY_EXP: "BinaryExpression",
+			ARRAY_EXP: "ArrayExpression",
+			TAB_CODE: 9,
+			LF_CODE: 10,
+			CR_CODE: 13,
+			SPACE_CODE: 32,
+			PERIOD_CODE: 46,
+			COMMA_CODE: 44,
+			SQUOTE_CODE: 39,
+			DQUOTE_CODE: 34,
+			OPAREN_CODE: 40,
+			CPAREN_CODE: 41,
+			OBRACK_CODE: 91,
+			CBRACK_CODE: 93,
+			QUMARK_CODE: 63,
+			SEMCOL_CODE: 59,
+			COLON_CODE: 58,
+			unary_ops: {
+				"-": 1,
+				"!": 1,
+				"~": 1,
+				"+": 1
+			},
+			binary_ops: {
+				"||": 1,
+				"??": 1,
+				"&&": 2,
+				"|": 3,
+				"^": 4,
+				"&": 5,
+				"==": 6,
+				"!=": 6,
+				"===": 6,
+				"!==": 6,
+				"<": 7,
+				">": 7,
+				"<=": 7,
+				">=": 7,
+				"<<": 8,
+				">>": 8,
+				">>>": 8,
+				"+": 9,
+				"-": 9,
+				"*": 10,
+				"/": 10,
+				"%": 10,
+				"**": 11
+			},
+			right_associative: new Set(["**"]),
+			additional_identifier_chars: new Set(["$", "_"]),
+			literals: {
+				"true": true,
+				"false": false,
+				"null": null
+			},
+			this_str: "this"
+		});
+		Jsep.max_unop_len = Jsep.getMaxKeyLen(Jsep.unary_ops);
+		Jsep.max_binop_len = Jsep.getMaxKeyLen(Jsep.binary_ops);
+		jsep = (expr) => new Jsep(expr).parse();
+		stdClassProps = Object.getOwnPropertyNames(class Test {});
+		Object.getOwnPropertyNames(Jsep).filter((prop) => !stdClassProps.includes(prop) && jsep[prop] === void 0).forEach((m) => {
+			jsep[m] = Jsep[m];
+		});
+		jsep.Jsep = Jsep;
+		CONDITIONAL_EXP = "ConditionalExpression";
+		jsep.plugins.register({
+			name: "ternary",
+			init(jsep) {
+				jsep.hooks.add("after-expression", function gobbleTernary(env) {
+					if (env.node && this.code === jsep.QUMARK_CODE) {
+						this.index++;
+						const test = env.node;
+						const consequent = this.gobbleExpression();
+						if (!consequent) this.throwError("Expected expression");
+						this.gobbleSpaces();
+						if (this.code === jsep.COLON_CODE) {
+							this.index++;
+							const alternate = this.gobbleExpression();
+							if (!alternate) this.throwError("Expected expression");
+							env.node = {
+								type: CONDITIONAL_EXP,
+								test,
+								consequent,
+								alternate
+							};
+							if (test.operator && jsep.binary_ops[test.operator] <= .9) {
+								let newTest = test;
+								while (newTest.right.operator && jsep.binary_ops[newTest.right.operator] <= .9) newTest = newTest.right;
+								env.node.test = newTest.right;
+								newTest.right = env.node;
+								env.node = test;
+							}
+						} else this.throwError("Expected :");
+					}
+				});
+			}
+		});
+	}));
+	var FSLASH_CODE;
+	var BSLASH_CODE;
+	var index;
+	var init_dist = __esmMin((() => {
+		FSLASH_CODE = 47;
+		BSLASH_CODE = 92;
+		index = {
+			name: "regex",
+			init(jsep) {
+				jsep.hooks.add("gobble-token", function gobbleRegexLiteral(env) {
+					if (this.code === FSLASH_CODE) {
+						const patternIndex = ++this.index;
+						let inCharSet = false;
+						while (this.index < this.expr.length) {
+							if (this.code === FSLASH_CODE && !inCharSet) {
+								const pattern = this.expr.slice(patternIndex, this.index);
+								let flags = "";
+								while (++this.index < this.expr.length) {
+									const code = this.code;
+									if (code >= 97 && code <= 122 || code >= 65 && code <= 90 || code >= 48 && code <= 57) flags += this.char;
+									else break;
+								}
+								let value;
+								try {
+									value = new RegExp(pattern, flags);
+								} catch (e) {
+									this.throwError(e.message);
+								}
+								env.node = {
+									type: jsep.LITERAL,
+									value,
+									raw: this.expr.slice(patternIndex - 1, this.index)
+								};
+								env.node = this.gobbleTokenProperty(env.node);
+								return env.node;
+							}
+							if (this.code === jsep.OBRACK_CODE) inCharSet = true;
+							else if (inCharSet && this.code === jsep.CBRACK_CODE) inCharSet = false;
+							this.index += this.code === BSLASH_CODE ? 2 : 1;
+						}
+						this.throwError("Unclosed Regex");
+					}
+				});
+			}
+		};
+	}));
+	function withPlainSigns(text) {
+		let plain = "";
+		let end = "", inSet = false;
+		for (let index = 0; index < text.length; index++) {
+			const sign = text[index];
+			if (!end) {
+				if ("\"'/“".includes(sign)) end = sign === "“" ? "”" : sign;
+				plain += SIGNS[sign] ?? sign;
+			} else if (sign === "\\" && end !== "”") plain += text.slice(index, ++index + 1);
+			else if (sign === end && !inSet) {
+				plain += SIGNS[sign] ?? sign;
+				end = "";
+			} else {
+				if (end === "/") inSet = sign === "[" || inSet && sign !== "]";
+				plain += end === "”" && (sign === "\"" || sign === "\\") ? `\\${sign}` : sign;
+			}
+		}
+		return plain;
+	}
+	function own(node) {
+		const expression = node;
+		switch (expression?.type) {
+			case "BinaryExpression": {
+				const [op, left, right] = [
+					expression.operator,
+					own(expression.left),
+					own(expression.right)
+				];
+				return /^(?:and|or)$/i.test(op) ? {
+					type: op.toLowerCase(),
+					left,
+					right
+				} : {
+					type: "compare",
+					op,
+					left,
+					right
+				};
+			}
+			case "UnaryExpression": return {
+				type: "not",
+				of: own(expression.argument)
+			};
+			case "ArrayExpression": return {
+				type: "list",
+				items: expression.elements.map(own)
+			};
+			case "Identifier": return {
+				type: "name",
+				value: expression.name,
+				raw: expression.name
+			};
+			case "Literal": {
+				const { value, raw } = expression;
+				if (value instanceof RegExp) return {
+					type: "pattern",
+					value: value.source,
+					raw
+				};
+				return {
+					type: typeof value === "number" ? "number" : "text",
+					value: String(value),
+					raw
+				};
+			}
+			case "Compound": return {
+				type: "run",
+				parts: expression.body.map(own)
+			};
+			default: return { type: "other" };
+		}
+	}
+	function explain({ message, index }) {
+		const said = message.replace(/ at character \d+$/, "");
+		if (/^Unclosed quote/.test(said)) return wrong(problems.quote(), index);
+		if (/^Unclosed Regex/.test(said)) return wrong(problems.slash(), index);
+		if (/^(?:Unclosed|Expected [\])])/.test(said)) return wrong(problems.bracket(), index);
+		if (/regular expression/.test(said)) return wrong(problems.pattern(said));
+		const missing = /^(?:Expected expression after |Missing unaryOp argument)(.*)$/.exec(said);
+		if (missing) return wrong(problems.after(missing[1] || "not"), index);
+		const sign = /^Unexpected "?(.+?)"?$/.exec(said) ?? /^Variable names cannot start with a number \((.+?)\)?$/.exec(said);
+		return wrong(sign ? problems.sign(sign[1]) : problems.form(), index);
+	}
+	function parseExpression(text) {
+		let tree;
+		try {
+			tree = jsep(withPlainSigns(text));
+		} catch (error) {
+			return explain(error);
+		}
+		return own(tree);
+	}
+	var OR;
+	var AND;
+	var COMPARE;
+	var SIGNS;
+	var init_parser = __esmMin((() => {
+		init_jsep();
+		init_dist();
+		init_problems();
+		init_registry();
+		OR = 1;
+		AND = 2;
+		COMPARE = 6;
+		jsep.plugins.register(index);
+		jsep.removeAllBinaryOps();
+		jsep.removeAllUnaryOps();
+		jsep.removeAllLiterals();
+		for (const [words, strength] of [
+			[["or", "OR"], OR],
+			[["and", "AND"], AND],
+			[ruleOperatorNames, COMPARE]
+		]) for (const word of words) jsep.addBinaryOp(word, strength);
+		for (const word of ["not", "NOT"]) jsep.addUnaryOp(word);
+		SIGNS = {
+			"（": "(",
+			"）": ")",
+			"【": "[",
+			"】": "]",
+			"，": ",",
+			"、": ",",
+			"＞": ">",
+			"＜": "<",
+			"＝": "=",
+			"　": " ",
+			"“": "\"",
+			"”": "\""
+		};
+	}));
+	function group(kind, nodes) {
+		const parts = nodes.flatMap((node) => kind in node ? node[kind] : [node]);
+		return parts.length === 1 ? parts[0] : { [kind]: parts };
+	}
+	function valueFor(op, text) {
+		const operator = ruleOperators[op];
+		if (operator.kind === "number") return text.trim() && Number.isFinite(Number(text)) ? Number(text) : wrong(problems.number(op));
+		if (!text.trim()) return wrong(problems.words(op));
+		if (operator.pattern) try {
+			expression(text);
+		} catch (error) {
+			return wrong(problems.pattern(error instanceof Error ? error.message : String(error)));
+		}
+		return text;
+	}
+	function readValue(op, item) {
+		const operator = ruleOperators[op];
+		if (!("value" in item) || operator.kind === "number" && item.type !== "number") return wrong(operator.kind === "number" ? problems.number(op) : problems.words(op));
+		if (operator.kind === "text" && !!operator.pattern !== (item.type === "pattern")) return wrong(operator.pattern ? problems.slashes(op) : problems.words(op));
+		return valueFor(op, item.type === "number" ? item.raw : item.value);
+	}
+	function compare$1(field, op, right) {
+		if (right.type === "and" || right.type === "or") return group(KINDS[right.type], [compare$1(field, op, right.left), compare$1(field, op, right.right)]);
+		if (right.type === "not") return { not: compare$1(field, op, right.of) };
+		const values = (right.type === "list" ? right.items : [right]).map((item) => readValue(op, item));
+		return values.length ? {
+			field,
+			op,
+			values
+		} : wrong(problems.after(op));
+	}
+	function read$2(node) {
+		switch (node.type) {
+			case "and":
+			case "or": return group(KINDS[node.type], [read$2(node.left), read$2(node.right)]);
+			case "not": return { not: read$2(node.of) };
+			case "compare": {
+				const { op, left, right } = node;
+				if (left.type === "not") return { not: read$2({
+					...node,
+					left: left.of
+				}) };
+				if (left.type !== "name" || !isOperator(op)) return wrong(problems.form());
+				const field = left.value.toLowerCase();
+				if (!isField(field)) return wrong(problems.field(left.value));
+				const fitting = operatorsFor(field);
+				return fitting.includes(op) ? compare$1(field, op, right) : wrong(problems.operator(field, op, fitting.join(", ")));
+			}
+			case "text":
+			case "number":
+			case "list": return compare$1("text", "contains", node);
+			case "pattern": return compare$1("text", "matches", node);
+			case "name": return isField(node.value) || isOperator(node.value) || /^(?:and|or|not)$/i.test(node.value) ? wrong(problems.after(node.value)) : compare$1("text", "contains", node);
+			case "run": {
+				const { parts } = node;
+				if (!parts.length) return wrong(problems.empty());
+				if (parts.some((part) => part.type === "not" && part.of.type === "name" && isOperator(part.of.value))) return wrong(problems.not());
+				const last = wordOf(parts.at(-1));
+				const [first, second] = parts.map(wordOf);
+				if (parts.length > 2 && isField(first) && !isOperator(second)) return wrong(problems.operator(first, second, operatorsFor(first).join(", ")));
+				return wrong(isOperator(last) || /^(?:and|or)$/i.test(last) ? problems.after(last) : problems.between(second));
+			}
+			default: return wrong(problems.form());
+		}
+	}
+	function formatRule(node) {
+		if ("all" in node) return node.all.map((part) => "any" in part ? `(${formatRule(part)})` : formatRule(part)).join(" and ");
+		if ("any" in node) return node.any.map(formatRule).join(" or ");
+		if ("not" in node) return "all" in node.not || "any" in node.not ? `not (${formatRule(node.not)})` : `not ${formatRule(node.not)}`;
+		const { field, op, values } = node;
+		const operator = ruleOperators[op];
+		const written = values.map((value) => operator.kind === "number" ? String(value) : operator.pattern ? `/${new RegExp(String(value), "u").source}/` : quoted(String(value)));
+		const list = written.length === 1 ? written[0] : `[${written.join(", ")}]`;
+		return field === "text" && op === "contains" ? list : `${field} ${op} ${list}`;
+	}
+	function fieldsOf$1(node) {
+		if ("field" in node) return [...ruleFields[node.field].of ?? [node.field]];
+		const parts = "all" in node ? node.all : "any" in node ? node.any : [node.not];
+		return [...new Set(parts.flatMap(fieldsOf$1))];
+	}
+	var KINDS;
+	var isOperator;
+	var isField;
+	var wordOf;
+	var operatorsFor;
+	var parseRule;
+	var quoted;
+	var init_syntax = __esmMin((() => {
+		init_parser();
+		init_problems();
+		init_registry();
+		KINDS = {
+			and: "all",
+			or: "any"
+		};
+		isOperator = (word) => Object.hasOwn(ruleOperators, word);
+		isField = (word) => Object.hasOwn(ruleFields, word);
+		wordOf = (node) => "raw" in node ? node.raw : "left" in node ? wordOf(node.left) : node.type === "not" ? "not" : "…";
+		operatorsFor = (field) => ruleOperatorNames.filter((name) => ruleOperators[name].kind === ruleFields[field].kind);
+		parseRule = (text) => read$2(parseExpression(text));
+		quoted = (text) => `"${text.replace(/\s+/g, " ").replace(/[\\"]/g, "\\$&")}"`;
+	}));
+	function readCount(text) {
+		const match = /(\d[\d,]*(?:\.\d+)?)\s*([km万w])?/i.exec(plain$1(text));
+		if (!match) return void 0;
+		const scale = {
+			k: 1e3,
+			m: 1e6,
+			w: 1e4,
+			万: 1e4
+		}[match[2]?.toLowerCase()] ?? 1;
+		return Math.round(Number(match[1].replaceAll(",", "")) * scale);
+	}
+	function around(text, [start, end]) {
+		const [from, to] = [start - AROUND, end + AROUND];
+		return `${from > 0 ? "…" : ""}${text.slice(Math.max(0, from), to).trim()}${to < text.length ? "…" : ""}`;
+	}
+	function comparable(facts) {
+		return Object.fromEntries(ruleFieldNames.filter((name) => facts[name] !== void 0).map((name) => {
+			const value = facts[name];
+			return [name, typeof value === "number" ? value : (typeof value === "string" ? [value] : value).map(plain$1)];
+		}));
+	}
+	function compare({ field, op, values }, facts) {
+		const { of } = ruleFields[field];
+		if (of) return evaluateRule({ any: of.map((part) => ({
+			field: part,
+			op,
+			values
+		})) }, facts);
+		const known = facts[field];
+		const operator = ruleOperators[op];
+		if (known === void 0) return { met: void 0 };
+		if (operator.kind === "number") return typeof known === "number" && values.some((value) => operator.holds(known, Number(value))) ? {
+			met: true,
+			text: `${ruleFields[field].label.en.toLowerCase()}: ${known}`
+		} : { met: false };
+		for (const text of known) for (const value of values) {
+			const span = operator.find(text, String(value));
+			if (span) return {
+				met: true,
+				text: around(text, span)
+			};
+		}
+		return { met: false };
+	}
+	function evaluateRule(node, facts) {
+		if ("field" in node) return compare(node, facts);
+		if ("not" in node) {
+			const { met } = evaluateRule(node.not, facts);
+			return { met: met === void 0 ? void 0 : !met };
+		}
+		const [parts, settles] = "all" in node ? [node.all, false] : [node.any, true];
+		const verdicts = parts.map((part) => evaluateRule(part, facts));
+		const settled = verdicts.find((verdict) => verdict.met === settles);
+		if (settled) return settled;
+		if (verdicts.some((verdict) => verdict.met === void 0)) return { met: void 0 };
+		return {
+			met: !settles,
+			text: verdicts.find((verdict) => verdict.text)?.text
+		};
+	}
+	var AROUND;
+	var init_match = __esmMin((() => {
+		init_registry();
+		AROUND = 30;
+	}));
+	function upgradeRule(rule) {
+		if (typeof rule !== "object" || rule === null || ![
+			"any",
+			"none",
+			"look_in",
+			"name_zh"
+		].some((key) => key in rule)) return rule;
+		const { any, none, look_in, name_zh: _, ...rest } = rule;
+		const words = (value) => Array.isArray(value) ? value.filter((entry) => typeof entry === "string" && !!entry.trim()) : [];
+		if (!words(any).length) return rest;
+		const met = (entries) => {
+			const pattern = (entry) => /^\/(.+)\/$/.exec(entry)?.[1];
+			const patterns = entries.flatMap((entry) => pattern(entry) ?? []), plain = entries.filter((entry) => !pattern(entry));
+			const field = PLACES[String(look_in)] ?? PLACES.row;
+			return group("any", [...plain.length ? [{
+				field,
+				op: "contains",
+				values: plain
+			}] : [], ...patterns.length ? [{
+				field,
+				op: "matches",
+				values: patterns
+			}] : []]);
+		};
+		try {
+			return {
+				...rest,
+				when: formatRule(group("all", [met(words(any)), ...words(none).length ? [{ not: met(words(none)) }] : []]))
+			};
+		} catch {
+			return rest;
+		}
+	}
+	var PLACES;
+	var init_upgrade = __esmMin((() => {
+		init_syntax();
+		PLACES = {
+			title: "title",
+			row: "text",
+			post: "anywhere"
+		};
+	}));
+	var init_rules = __esmMin((() => {
+		init_registry();
+		init_problems();
+		init_syntax();
+		init_match();
+		init_upgrade();
 	}));
 	function deepFreeze(value) {
 		if (value && typeof value === "object" && !Object.isFrozen(value)) {
@@ -6540,10 +7799,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	var repliesSchema;
 	var repliesOverrideSchema;
 	var hideLimits;
-	var hidePlaces;
-	var words;
-	var ruleFields;
+	var ruleText;
+	var ruleParts;
 	var ruleSchema;
+	var ruleListSchema;
 	var ruleId;
 	var hideFields;
 	var hideSchema;
@@ -6556,6 +7815,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	var ConfigError;
 	var init_schema = __esmMin((() => {
 		init_zod();
+		init_rules();
 		text = string().min(1);
 		origin = url().refine((value) => {
 			const u = new URL(value);
@@ -6642,7 +7902,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			empty_selector: text.optional(),
 			loading_selector: text.optional(),
 			activity_selector: text.optional(),
-			activity_attribute: text.optional()
+			activity_attribute: text.optional(),
+			fields: partialRecord(_enum(rowFieldNames), strictObject({
+				selector: text.optional(),
+				attribute: text.optional()
+			})).default({})
 		});
 		regex = text.refine((value) => {
 			try {
@@ -6775,38 +8039,31 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				max: 1440
 			}
 		};
-		hidePlaces = [
-			"title",
-			"row",
-			"post"
-		];
-		words = string().trim().min(1).max(500).refine((value) => {
-			const own = /^\/(.+)\/$/.exec(value);
-			if (!own) return true;
+		ruleText = string().trim().min(1).max(1e4).superRefine((value, ctx) => {
 			try {
-				new RegExp(own[1], "iu");
-				return true;
-			} catch {
-				return false;
+				parseRule(value);
+			} catch (error) {
+				ctx.addIssue({
+					code: "custom",
+					message: error instanceof Error ? error.message : String(error)
+				});
 			}
-		}, "Expected a valid regular expression between the slashes");
-		ruleFields = {
+		});
+		ruleParts = {
 			enabled: boolean(),
 			name: string().trim().min(1).max(80),
-			name_zh: string().trim().min(1).max(80),
-			look_in: _enum(hidePlaces),
-			any: array(words).min(1).max(100),
-			none: array(words).max(100),
+			when: ruleText,
 			pages: array(string().trim().min(1).max(200)).max(50)
 		};
 		ruleSchema = strictObject({
-			enabled: ruleFields.enabled.default(true),
-			name: ruleFields.name,
-			name_zh: ruleFields.name_zh.optional(),
-			look_in: ruleFields.look_in.default("row"),
-			any: ruleFields.any,
-			none: ruleFields.none.default([]),
-			pages: ruleFields.pages.default([])
+			enabled: ruleParts.enabled.default(true),
+			name: ruleParts.name,
+			when: ruleParts.when,
+			pages: ruleParts.pages.default([])
+		});
+		ruleListSchema = strictObject({
+			markify_rules: literal$2(1),
+			rules: array(preprocess(upgradeRule, ruleSchema)).min(1).max(200)
 		});
 		ruleId = string().regex(/^[a-z0-9][a-z0-9-]*$/, "Expected lower-case letters, digits and dashes");
 		hideFields = {
@@ -6842,7 +8099,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		});
 		hideOverrideSchema = strictObject({
 			...hideFields,
-			rules: record$1(ruleId, strictObject(ruleFields).partial())
+			rules: record$1(ruleId, preprocess(upgradeRule, strictObject(ruleParts).partial()))
 		}).partial();
 		bodyVars = [
 			"title",
@@ -6884,7 +8141,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			"children"
 		]);
 		profileSchema = strictObject({
-			schema_version: literal$1(1),
+			schema_version: literal$2(1),
 			engine: _enum([
 				"forum-json",
 				"discourse-raw",
@@ -7161,6 +8418,17 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			...Object.fromEntries(merged.filter(([, rule]) => rule.name !== void 0))
 		};
 	}
+	function parseRuleList(text) {
+		let value;
+		try {
+			value = JSON.parse(text);
+		} catch (error) {
+			throw new ConfigError("rules", error instanceof Error ? error.message : String(error));
+		}
+		const parsed = ruleListSchema.safeParse(value);
+		if (!parsed.success) throw new ConfigError("rules", parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; "));
+		return parsed.data.rules;
+	}
 	function parseUserOverrides(input) {
 		const parsed = userOverridesSchema.safeParse(input);
 		if (!parsed.success) throw new ConfigError("user overrides", parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
@@ -7246,6 +8514,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	}
 	var profileOverrideSchema;
 	var userOverridesSchema;
+	var formatRuleList;
 	var OVERRIDES_STORAGE_KEY;
 	var LEGACY_BACKUP_STORAGE_KEY;
 	var init_overrides = __esmMin((() => {
@@ -7270,22 +8539,26 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			hide: hideOverrideSchema.optional()
 		});
 		userOverridesSchema = strictObject({
-			schema_version: literal$1(1),
+			schema_version: literal$2(1),
 			global: profileOverrideSchema.default({}),
 			sites: record$1(string(), profileOverrideSchema).default({})
 		}).superRefine((overrides, ctx) => {
-			for (const [id, rule] of Object.entries(overrides.global.hide?.rules ?? {})) if (rule.name !== void 0 && rule.any === void 0) ctx.addIssue({
+			for (const [id, rule] of Object.entries(overrides.global.hide?.rules ?? {})) if (rule.name !== void 0 && rule.when === void 0) ctx.addIssue({
 				code: "custom",
 				path: [
 					"global",
 					"hide",
 					"rules",
 					id,
-					"any"
+					"when"
 				],
-				message: "A rule needs the words it looks for"
+				message: "A rule has to say what it looks for"
 			});
 		});
+		formatRuleList = (rules) => JSON.stringify({
+			markify_rules: 1,
+			rules
+		}, null, 2);
 		OVERRIDES_STORAGE_KEY = "markify_overrides_v1";
 		LEGACY_BACKUP_STORAGE_KEY = "markify_templates_backup_v1";
 	}));
@@ -10634,50 +11907,41 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		};
 	}
 	init_config();
-	var AROUND = 30;
-	var patterns = new Map();
-	var normal = (text) => text.normalize("NFKC").replace(/\s+/g, " ");
+	init_rules();
 	var literal = (text) => text.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
-	function patternOf(words) {
-		let pattern = patterns.get(words);
-		if (!pattern) patterns.set(words, pattern = new RegExp(/^\/(.+)\/$/.exec(words)?.[1] ?? literal(normal(words)), "iu"));
-		return pattern;
-	}
-	function find(texts, words) {
-		for (const text of texts) for (const entry of words) {
-			const match = patternOf(entry).exec(text);
-			if (!match) continue;
-			const [start, end] = [match.index - AROUND, match.index + match[0].length + AROUND];
-			return `${start > 0 ? "…" : ""}${text.slice(Math.max(0, start), end).trim()}${end < text.length ? "…" : ""}`;
-		}
-	}
-	function onPage(pages, address) {
+	function usedOn(pages, address) {
 		return !pages.length || pages.some((page) => new RegExp(literal(page) + (/\w$/.test(page) ? "(?![\\w-])" : ""), "iu").test(address));
 	}
-	var active = (rules, address) => Object.entries(rules).filter(([, rule]) => rule.enabled && onPage(rule.pages, address));
-	function matchHideRules(rules, thread, address) {
-		const title = normal(thread.title);
-		const texts = {
-			title: [title],
-			row: [title, normal(thread.row)],
-			post: [
-				title,
-				normal(thread.row),
-				normal(thread.post ?? "")
-			]
-		};
-		for (const [id, rule] of active(rules, address)) {
-			const text = find(texts[rule.look_in], rule.any);
-			if (text !== void 0 && find(texts[rule.look_in], rule.none) === void 0) return {
-				rule: id,
-				name: rule.name,
-				name_zh: rule.name_zh,
-				text
-			};
+	var read$1 = new Map();
+	function readRule(when) {
+		let rule = read$1.get(when);
+		if (!rule) {
+			const node = parseRule(when);
+			read$1.set(when, rule = {
+				node,
+				post: fieldsOf$1(node).includes("post")
+			});
 		}
+		return rule;
+	}
+	var active = (rules, address) => Object.entries(rules).filter(([, rule]) => rule.enabled && usedOn(rule.pages, address));
+	function matchHideRules(rules, thread, address) {
+		const facts = comparable(thread);
+		let needsPost = false;
+		for (const [id, { name, when }] of active(rules, address)) {
+			const { node, post } = readRule(when);
+			const { met, text = "" } = evaluateRule(node, facts);
+			if (met) return { hit: {
+				rule: id,
+				name,
+				text
+			} };
+			needsPost ||= met === void 0 && post && facts.post === void 0;
+		}
+		return needsPost ? { needsPost } : {};
 	}
 	function rulesNeedPosts(config, address) {
-		return !!config.post && config.max_reads > 0 && active(config.rules, address).some(([, rule]) => rule.look_in === "post");
+		return !!config.post && config.max_reads > 0 && active(config.rules, address).some(([, { when }]) => readRule(when).post);
 	}
 	async function fetchFirstPost(id, fetcher, profile, context = {}) {
 		const { post } = profile.hide;
@@ -10705,6 +11969,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	}
 	var src_exports = __exportAll({ applyFilenameTemplate: () => applyFilenameTemplate });
 	init_config();
+	init_rules();
 	init_routes();
 	var zh = typeof navigator !== "undefined" && /^zh\b/i.test(navigator.language);
 	var t$1 = (english, chinese) => zh ? chinese : english;
@@ -10764,13 +12029,29 @@ h4 { margin: 14px 0 0; font-size: 14px; color: #e4e4e7; }
 .rule { margin: 8px 0; padding: 8px 12px; border: 1px solid #3f3f46; border-radius: 10px; }
 .rule label.check { white-space: normal; }
 .rule details { margin-top: 4px; font-size: 13px; }
+.rule-head { display: flex; gap: 8px; align-items: center; }
+.group { margin: 6px 0; padding: 8px 10px; border-radius: 8px; background: #202024; }
+.group .group { background: #29292e; }
+.group .group .group { background: #323238; }
+.group-head { display: flex; gap: 8px; align-items: center; }
+.group-head select { width: auto; max-width: 100%; }
+.test { display: grid; grid-template-columns: 13em 10em 1fr auto; gap: 6px; align-items: start; margin-top: 6px; }
+textarea.short { min-height: 34px; height: auto; }
+button.small { padding: 5px 10px; font-size: 12px; }
+[inert] { opacity: .5; }
+.rule .error { margin: 6px 0; }
+.rule .error:empty { display: none; }
+.rule code { overflow-wrap: anywhere; }
+.found { margin-top: 4px; font-size: 13px; }
+.found .threads li { flex-direction: column; align-items: flex-start; gap: 2px; }
+.found small { color: #a1a1aa; overflow-wrap: anywhere; }
 .threads { margin: 8px 0 0; padding: 0; list-style: none; max-height: 260px; overflow-y: auto; }
 .threads li { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #27272a; }
 .threads a, .threads span { color: #c4b5fd; overflow-wrap: anywhere; }
 .threads button { flex-shrink: 0; padding: 4px 10px; }
 .error { color: #fca5a5; white-space: pre-wrap; flex: 1; font-size: 12px; }
 details summary { cursor: pointer; color: #d4d4d8; }
-@media (max-width: 560px) { label.row { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { label.row { grid-template-columns: 1fr; } .test { grid-template-columns: 1fr 1fr auto; } .test textarea { grid-column: 1 / -1; grid-row: 2; } }
 `;
 	var download_history_exports = __exportAll({
 		clearHistory: () => clearHistory,
@@ -11010,14 +12291,362 @@ details summary { cursor: pointer; color: #d4d4d8; }
 			skipped
 		};
 	}
-	init_config();
+	var emptyTest = () => ({
+		type: "test",
+		field: "text",
+		op: "contains",
+		not: false,
+		values: ""
+	});
+	var emptyGroup = () => ({
+		type: "group",
+		match: "any",
+		items: [emptyTest()]
+	});
+	function itemOf(node) {
+		if ("field" in node) return {
+			type: "test",
+			field: node.field,
+			op: node.op,
+			not: false,
+			values: node.values.join("\n")
+		};
+		if ("all" in node) return {
+			type: "group",
+			match: "all",
+			items: node.all.map(itemOf)
+		};
+		if ("any" in node) return {
+			type: "group",
+			match: "any",
+			items: node.any.map(itemOf)
+		};
+		const inner = node.not;
+		if ("field" in inner && ruleOperators[inner.op].kind === "text") return {
+			...itemOf(inner),
+			not: true
+		};
+		return {
+			type: "group",
+			match: "none",
+			items: "any" in inner ? inner.any.map(itemOf) : [itemOf(inner)]
+		};
+	}
+	function toForm(node) {
+		const item = node ? itemOf(node) : emptyTest();
+		return item.type === "group" ? item : {
+			type: "group",
+			match: "all",
+			items: [item]
+		};
+	}
+	function fromForm(item) {
+		if (item.type === "group") {
+			const nodes = item.items.map(fromForm).filter((node) => node !== void 0);
+			if (!nodes.length) return void 0;
+			return item.match === "none" ? { not: group("any", nodes) } : group(item.match, nodes);
+		}
+		const { field, op, not } = item;
+		const operator = ruleOperators[op];
+		const lines = item.values.split("\n").map((line) => line.trim()).filter(Boolean).map((line) => operator.kind === "text" && operator.pattern ? /^\/(.+)\/$/.exec(line)?.[1] ?? line : line);
+		if (!lines.length) return void 0;
+		const test = {
+			field,
+			op,
+			values: lines.map((line) => valueFor(op, line))
+		};
+		return not ? { not: test } : test;
+	}
 	var OWN_RULE = "user-";
-	var RULE_LISTS = [
-		"any",
-		"none",
-		"pages"
-	];
+	var newRuleId = () => `${OWN_RULE}${crypto.randomUUID().slice(0, 8)}`;
+	var isRule = (rule) => rule.name !== void 0 || rule.pages !== void 0;
+	var NAMED = 12;
+	var say = (label) => t$1(label.en, label.zh);
 	var lines = (text) => text.split("\n").map((line) => line.trim()).filter(Boolean);
+	var L$4 = {
+		name: t$1("Name of the rule", "规则名称"),
+		inherited: t$1("Made for all sites; change it there.", "对所有站点生效的规则，要改内容请在上面选“所有站点”。"),
+		conditions: t$1("Conditions", "条件"),
+		hideWhen: t$1("Hide a thread when", "满足下面条件就隐藏："),
+		match: {
+			all: t$1("all of these are true", "全部满足"),
+			any: t$1("any of these is true", "满足任意一个"),
+			none: t$1("none of these is true", "一个都不满足")
+		},
+		field: t$1("What to look at", "看哪里"),
+		op: t$1("How to compare", "怎么比较"),
+		values: t$1("Words", "内容"),
+		valuesHint: {
+			text: t$1("words, one per line: any of them", "一行一个，出现任意一个就算"),
+			pattern: t$1("regular expression, one per line", "正则表达式，一行一个"),
+			number: t$1("number", "数字")
+		},
+		addTest: t$1("+ Condition", "+ 条件"),
+		addGroup: t$1("+ Group", "+ 分组"),
+		remove: t$1("Remove", "删除"),
+		asText: t$1("As text", "文字写法"),
+		textHint: t$1("The same rule. Join conditions with and, or, not and brackets: (title contains [\"a\", \"b\"] or post matches /c+/) and not replies > 100", "同一条规则的文字写法，用 and、or、not 和括号组合：(title contains [\"甲\", \"乙\"] or post matches /c+/) and not replies > 100"),
+		fixText: t$1("Correct the text to use the conditions again.", "文字改对后才能继续用上面的条件。"),
+		pages: t$1("Only on lists whose address contains", "只在网址包含这些的列表上"),
+		pagesHint: t$1("One per line. Empty = every list.", "一行一个，留空 = 所有列表。"),
+		onlyHere: t$1("Only this list", "只用于当前列表"),
+		deleteRule: t$1("Delete this rule", "删除这条规则"),
+		noList: t$1("Open Markify Settings on a list to see here what the rule would hide.", "在帖子列表页打开设置，这里会显示这条规则会隐藏哪些帖子。"),
+		notHere: (address) => t$1(`Not used on the list behind this page (${address}).`, `当前列表（${address}）不在这条规则的范围内。`),
+		would: (count, all) => t$1(`Hides ${count} of ${all} threads on the list behind this page`, `当前列表的 ${all} 个帖子里会隐藏 ${count} 个`),
+		unread: (count) => t$1(`${count} more depend on their first post, which is read once the rule is saved.`, `还有 ${count} 个要看正文才知道，保存后会去读。`),
+		notShown: (fields) => t$1(`Markify cannot tell here: ${fields}. A thread is not hidden for that; “${ruleFields.text.label.en}” may cover it.`, `在当前列表上分不出：${fields}，不会因此隐藏帖子。可以改用“${ruleFields.text.label.zh}”。`),
+		kept: t$1("stays: you replied to it, or chose to always show it", "保留：你回复过，或选了一直显示"),
+		more: (count) => t$1(`and ${count} more`, `还有 ${count} 个`)
+	};
+	function read(when) {
+		if (!when.trim()) return { form: toForm() };
+		try {
+			return { form: toForm(parseRule(when)) };
+		} catch (error) {
+			if (error instanceof RuleSyntaxError) return {
+				form: toForm(),
+				error
+			};
+			throw error;
+		}
+	}
+	var reason = (error) => say(error.text) + (error.at === void 0 ? "" : t$1(` (at character ${error.at + 1})`, `（第 ${error.at + 1} 个字符）`));
+	var RuleEditor = class {
+		options;
+		drafts = new Map();
+		off = new Map();
+		constructor(options) {
+			this.options = options;
+			const { container, inherited, own } = options;
+			for (const [id, rule] of Object.entries(inherited)) this.off.set(id, (own[id]?.enabled ?? rule.enabled) === false);
+			for (const [id, rule] of Object.entries(own)) {
+				if (inherited[id] || !isRule(rule)) continue;
+				const when = rule.when ?? "";
+				this.drafts.set(id, {
+					enabled: rule.enabled !== false,
+					name: rule.name ?? "",
+					when,
+					pages: rule.pages ?? [],
+					...read(when)
+				});
+			}
+			container.innerHTML = [...Object.entries(inherited).map(([id, rule]) => this.inheritedCard(id, rule)), ...[...this.drafts].map(([id, draft]) => this.card(id, draft))].join("");
+			for (const id of this.drafts.keys()) this.preview(id);
+			container.addEventListener("click", (event) => {
+				const button = event.target.closest("[data-rule-action]");
+				if (button && event.isTrusted) this.press(button);
+			});
+			container.addEventListener("input", (event) => this.typed(event.target));
+			container.addEventListener("toggle", (event) => {
+				const details = event.target;
+				const id = this.idOf(details);
+				if (details.dataset.part === "rule") options.open[details.open ? "add" : "delete"](id);
+			}, true);
+		}
+		collect() {
+			const { own, inherited } = this.options;
+			const rules = { ...own };
+			for (const [id, off] of this.off) {
+				const { enabled: _, ...rest } = own[id] ?? {};
+				const said = {
+					...rest,
+					...inherited[id].enabled === false === off ? {} : { enabled: !off }
+				};
+				if (Object.keys(said).length) rules[id] = said;
+				else delete rules[id];
+			}
+			for (const [id, { enabled, name, when, pages }] of this.drafts) rules[id] = {
+				enabled,
+				name: name.trim(),
+				when: when.trim(),
+				pages
+			};
+			return rules;
+		}
+		problem() {
+			for (const { name, error } of this.drafts.values()) if (error) return `${name || L$4.name}: ${reason(error)}`;
+		}
+		focus(id) {
+			this.cardOf(id)?.querySelector("[data-rule-field=\"name\"]")?.focus();
+		}
+		cardOf(id) {
+			return this.options.container.querySelector(`[data-rule="${id}"]`);
+		}
+		idOf(element) {
+			return element.closest("[data-rule]").dataset.rule;
+		}
+		inheritedCard(id, rule) {
+			return `<div class="rule" data-rule="${escape(id)}"><label class="check"><input type="checkbox" data-rule-field="enabled" ${this.off.get(id) ? "" : "checked"}> <span>${escape(rule.name ?? id)}</span></label>
+            <p class="hint"><code>${escape(rule.when)}</code></p><p class="hint">${L$4.inherited}</p></div>`;
+		}
+		card(id, draft) {
+			const { open, list } = this.options;
+			return `<div class="rule" data-rule="${escape(id)}"><div class="rule-head"><input type="checkbox" data-rule-field="enabled" aria-label="${escape(draft.name || L$4.name)}" ${draft.enabled ? "checked" : ""}>
+                <input type="text" data-rule-field="name" value="${escape(draft.name)}" placeholder="${escape(L$4.name)}" aria-label="${escape(L$4.name)}"></div>
+            <details data-part="rule" ${open.has(id) ? "open" : ""}><summary>${L$4.conditions}</summary>
+                <p class="hint">${L$4.hideWhen}</p>
+                <div data-part="form">${this.groupHtml(draft.form, "")}</div>
+                <details data-part="text" ${draft.error ? "open" : ""}><summary>${L$4.asText}</summary>
+                    <textarea data-rule-field="when" spellcheck="false" aria-label="${escape(L$4.asText)}">${escape(draft.when)}</textarea><p class="hint">${escape(L$4.textHint)}</p></details>
+                <p class="error" role="status" data-part="error"></p>
+                <label class="row"><span>${L$4.pages}</span><span><textarea class="short" data-rule-field="pages" spellcheck="false">${escape(draft.pages.join("\n"))}</textarea>
+                    <span class="hint">${L$4.pagesHint}</span>${list ? ` <button type="button" class="small" data-rule-action="here">${L$4.onlyHere}</button>` : ""}</span></label>
+                <div class="buttons"><button type="button" class="danger" data-rule-action="delete">${L$4.deleteRule}</button></div></details>
+            <div class="found" data-part="preview"></div></div>`;
+		}
+		groupHtml(group, path) {
+			const inner = (index) => path ? `${path}.${index}` : String(index);
+			return `<div class="group" data-path="${path}"><div class="group-head"><select data-form="match" aria-label="${escape(L$4.conditions)}">${Object.entries(L$4.match).map(([value, label]) => `<option value="${value}" ${group.match === value ? "selected" : ""}>${escape(label)}</option>`).join("")}</select>
+                ${path ? `<button type="button" class="small" data-rule-action="remove" aria-label="${escape(L$4.remove)}" title="${escape(L$4.remove)}">✕</button>` : ""}</div>
+            ${group.items.map((item, index) => item.type === "group" ? this.groupHtml(item, inner(index)) : this.testHtml(item, inner(index))).join("")}
+            <div class="buttons"><button type="button" class="small" data-rule-action="add-test">${L$4.addTest}</button><button type="button" class="small" data-rule-action="add-group">${L$4.addGroup}</button></div></div>`;
+		}
+		testHtml(test, path) {
+			const fields = ruleFieldNames.map((name) => `<option value="${name}" ${test.field === name ? "selected" : ""}>${escape(say(ruleFields[name].label))}</option>`).join("");
+			const ops = operatorsFor(test.field).flatMap((name) => {
+				const operator = ruleOperators[name];
+				const option = (value, text, selected) => `<option value="${escape(value)}" ${selected ? "selected" : ""}>${escape(text)}</option>`;
+				return [option(name, say(operator.label), test.op === name && !test.not), ...operator.kind === "text" ? [option(`not ${name}`, say(operator.not), test.op === name && test.not)] : []];
+			}).join("");
+			const operator = ruleOperators[test.op];
+			const hint = operator.kind === "number" ? L$4.valuesHint.number : operator.pattern ? L$4.valuesHint.pattern : L$4.valuesHint.text;
+			const rows = Math.min(8, Math.max(1, test.values.split("\n").length));
+			return `<div class="test" data-path="${path}"><select data-form="field" aria-label="${escape(L$4.field)}">${fields}</select><select data-form="op" aria-label="${escape(L$4.op)}">${ops}</select>
+            <textarea class="short" rows="${rows}" data-form="values" spellcheck="false" placeholder="${escape(hint)}" aria-label="${escape(L$4.values)}">${escape(test.values)}</textarea>
+            <button type="button" class="small" data-rule-action="remove" aria-label="${escape(L$4.remove)}" title="${escape(L$4.remove)}">✕</button></div>`;
+		}
+		press(button) {
+			const id = this.idOf(button);
+			const draft = this.drafts.get(id);
+			const action = button.dataset.ruleAction;
+			if (action === "delete") {
+				this.drafts.delete(id);
+				delete this.options.own[id];
+				this.cardOf(id).remove();
+				return;
+			}
+			if (action === "here") {
+				draft.pages = [this.options.list.address.split("?")[0]];
+				this.cardOf(id).querySelector("[data-rule-field=\"pages\"]").value = draft.pages[0];
+				this.preview(id);
+				return;
+			}
+			const path = button.closest("[data-path]").dataset.path;
+			let focus;
+			if (action === "remove") {
+				const [parent, index] = [path.split(".").slice(0, -1).join("."), Number(path.split(".").at(-1))];
+				const group = partAt(draft.form, parent);
+				group.items.splice(index, 1);
+				if (!parent && !group.items.length) group.items.push(emptyTest());
+				focus = `[data-path="${parent}"] > .buttons button`;
+			} else {
+				const group = partAt(draft.form, path);
+				group.items.push(action === "add-group" ? emptyGroup() : emptyTest());
+				focus = `[data-path="${path ? `${path}.` : ""}${group.items.length - 1}"] select`;
+			}
+			this.redraw(id, focus);
+			this.fromForm(id);
+		}
+		typed(input) {
+			const id = this.idOf(input);
+			const key = input.dataset.ruleField;
+			const draft = this.drafts.get(id);
+			if (!draft) {
+				if (key === "enabled") this.off.set(id, !input.checked);
+				return;
+			}
+			if (key === "enabled") draft.enabled = input.checked;
+			else if (key === "name") draft.name = input.value;
+			else if (key === "pages") draft.pages = lines(input.value);
+			else if (key === "when") {
+				draft.when = input.value;
+				Object.assign(draft, { error: void 0 }, read(input.value));
+				if (!draft.error) this.redraw(id);
+			} else {
+				this.formChanged(id, draft, input);
+				return;
+			}
+			this.preview(id);
+		}
+		formChanged(id, draft, input) {
+			const path = input.closest("[data-path]").dataset.path;
+			const part = partAt(draft.form, path);
+			const key = input.dataset.form;
+			if (part.type === "group") part.match = input.value;
+			else if (key === "values") part.values = input.value;
+			else {
+				if (key === "field") {
+					part.field = input.value;
+					const fitting = operatorsFor(part.field);
+					if (!fitting.includes(part.op)) Object.assign(part, {
+						op: fitting[0],
+						not: false
+					});
+				} else Object.assign(part, {
+					op: input.value.replace(/^not /, ""),
+					not: input.value.startsWith("not ")
+				});
+				this.redraw(id, `[data-path="${path}"] [data-form="${key}"]`);
+			}
+			this.fromForm(id);
+		}
+		redraw(id, focus) {
+			const place = this.cardOf(id).querySelector("[data-part=\"form\"]");
+			place.innerHTML = this.groupHtml(this.drafts.get(id).form, "");
+			if (focus) place.querySelector(focus)?.focus();
+		}
+		fromForm(id) {
+			const draft = this.drafts.get(id);
+			try {
+				const node = fromForm(draft.form);
+				draft.when = node ? formatRule(node) : "";
+				draft.error = void 0;
+				this.cardOf(id).querySelector("[data-rule-field=\"when\"]").value = draft.when;
+			} catch (error) {
+				if (!(error instanceof RuleSyntaxError)) throw error;
+				draft.error = error;
+			}
+			this.preview(id, true);
+		}
+		preview(id, fromForm = false) {
+			const card = this.cardOf(id), draft = this.drafts.get(id);
+			const part = (name) => card.querySelector(`[data-part="${name}"]`);
+			part("error").textContent = draft.error ? `${reason(draft.error)}${fromForm ? "" : ` ${L$4.fixText}`}` : "";
+			part("form").inert = !!draft.error && !fromForm;
+			part("preview").innerHTML = draft.error || !draft.when.trim() ? "" : this.found(parseRule(draft.when), draft);
+		}
+		found(node, { when, pages }) {
+			const { list } = this.options;
+			const hint = (text) => `<p class="hint">${escape(text)}</p>`;
+			if (!list) return hint(L$4.noList);
+			if (!usedOn(pages, list.address)) return hint(L$4.notHere(list.address));
+			const only = { rule: {
+				enabled: true,
+				name: "rule",
+				when,
+				pages
+			} };
+			const answers = list.rows.map((row) => ({
+				...row,
+				...matchHideRules(only, row.facts, list.address)
+			}));
+			const hits = answers.filter((row) => row.hit);
+			const hidden = hits.filter((row) => !row.kept);
+			const unread = answers.filter((row) => row.needsPost && !row.kept && !row.asked).length;
+			const missing = fieldsOf$1(node).filter((name) => name !== "post" && list.rows.length && list.rows.every((row) => row.facts[name] === void 0));
+			const named = hits.slice(0, NAMED).map(({ title, hit, kept }) => {
+				const why = kept ? L$4.kept : hit.text;
+				return `<li><span>${escape(title)}</span>${why && why !== title ? `<small>${escape(why)}</small>` : ""}</li>`;
+			}).join("");
+			return `${hits.length ? `<details><summary>${L$4.would(hidden.length, list.rows.length)}</summary><ul class="threads">${named}</ul>${hits.length > NAMED ? hint(L$4.more(hits.length - NAMED)) : ""}</details>` : hint(L$4.would(0, list.rows.length))}
+            ${unread ? hint(L$4.unread(unread)) : ""}${missing.length ? hint(L$4.notShown(missing.map((name) => say(ruleFields[name].label)).join(t$1(", ", "、")))) : ""}`;
+		}
+	};
+	function partAt(form, path) {
+		return path ? path.split(".").reduce((part, index) => part.items[Number(index)], form) : form;
+	}
+	init_config();
 	var TEMPLATE_BLOCKS = [
 		"document",
 		"frontmatter",
@@ -11069,28 +12698,18 @@ details summary { cursor: pointer; color: #d4d4d8; }
 			max_reads: t$1("Posts read per visit to a list", "每次打开列表最多读几个帖子"),
 			retry_minutes: t$1("Wait after a rate limit (minutes)", "被限流后等多久（分钟）")
 		},
-		readsHint: t$1("Only for rules that also look into the post: one request per thread, and only once. 0 = never.", "只有“也看正文”的规则才会读：每个帖子请求一次，读过的不再读。0 = 不读。"),
+		readsHint: t$1("Only for rules that look at the first post, and only when the list leaves the answer open: one request per thread, once. 0 = never.", "只有条件里用到正文的规则才会读，而且只在列表上看不出结果时读：每个帖子请求一次，读过的不再读。0 = 不读。"),
 		rules: t$1("Rules", "规则"),
 		rulesHint: t$1("A thread that meets a rule is hidden, unless you replied to it or chose to always show it.", "符合规则的帖子会隐藏。你回复过的，或选了“一直显示”的，不会隐藏。"),
-		rulesAllSites: t$1("Rules made here work on every site. A site may come with rules of its own: choose the site above.", "这里建的规则对所有站点有效。有的站点自带规则，在上面选站点就能看到。"),
-		ruleEdit: t$1("Words and places", "关键词和范围"),
-		ruleName: t$1("Name of the rule", "规则名称"),
-		ruleFields: {
-			any: t$1("Hide when it says", "出现这些就隐藏"),
-			none: t$1("But not when it says", "但出现这些就不隐藏"),
-			pages: t$1("Only on lists whose address contains", "只在网址包含这些的列表上")
-		},
-		ruleWordsHint: t$1("One per line. Capital letters do not matter. /…/ is a regular expression.", "一行一个，不分大小写。/…/ 表示正则表达式。"),
-		rulePagesHint: t$1("For example /forum/198. Empty = every list.", "例如 /forum/198。留空 = 所有列表。"),
-		ruleLookIn: t$1("Look in", "看哪里"),
-		rulePlaces: {
-			title: t$1("the title", "只看标题"),
-			row: t$1("everything the list shows", "看列表上显示的全部内容"),
-			post: t$1("the list and the first post (one request per thread)", "也看正文（每个帖子一次请求）")
-		},
+		rulesAllSites: t$1("Rules made here work on every site.", "这里建的规则对所有站点有效。"),
 		ruleAdd: t$1("Add a rule", "添加规则"),
-		ruleDelete: t$1("Delete this rule", "删除这条规则"),
-		ruleIncomplete: t$1("A rule needs a name and at least one word to look for.", "规则要有名称，并且至少填一个关键词。"),
+		rulesCopy: t$1("Copy these rules", "复制这些规则"),
+		rulesPaste: t$1("Add copied rules", "导入规则"),
+		rulesPasteHint: t$1("Paste copied rules here. A rule with the same name is replaced. Nothing is stored until you save.", "在此粘贴复制的规则。同名的规则会被替换，点保存后才生效。"),
+		rulesShare: t$1("Copy or paste rules", "导出和导入规则"),
+		rulesCopied: (count) => t$1(`${count} rules copied`, `已复制 ${count} 条规则`),
+		rulesPasted: (count) => t$1(`${count} rules added. Save to use them.`, `已导入 ${count} 条规则，点保存后生效。`),
+		ruleIncomplete: t$1("A rule needs a name and at least one condition.", "规则要有名称，并且至少填一个条件。"),
 		hiddenList: (count) => t$1(`Threads you hid (${count})`, `你手动隐藏的帖子（${count}）`),
 		hiddenMore: (count) => t$1(`${count} older ones are not listed`, `还有更早的 ${count} 个没有列出`),
 		showAgain: t$1("Show again", "恢复显示"),
@@ -11156,6 +12775,8 @@ details summary { cursor: pointer; color: #d4d4d8; }
 		const { root, close } = mountDialog("markify-settings");
 		const openRules = new Set();
 		let openHidden = false;
+		let editor;
+		const openList = await host.openList();
 		const layerOf = (id) => id ? draft.sites[id] ??= {} : draft.global;
 		const profileOf = (id) => profiles.find((profile) => profile.site.id === id);
 		const inherited = (id, read, fromProfile) => {
@@ -11185,25 +12806,8 @@ details summary { cursor: pointer; color: #d4d4d8; }
 			return `<section><h3>${L$3.replies}</h3><p class="hint">${L$3.repliesHint}</p>
             ${switchRow("replies", L$3.repliesOn, own)}${iconRow("replies", L$3.repliesIcon, own)}${numberRows("replies", repliesLimits, L$3.repliesNumbers, own)}</section>`;
 		}
-		const rulesBelow = (id) => id ? mergeHideRules(profileOf(id).hide.rules, draft.global.hide?.rules) : {};
-		function ruleCard(id, below, own = {}) {
-			const rule = {
-				...below,
-				...own
-			};
-			const area = (key, hint) => `<label class="row"><span>${L$3.ruleFields[key]}</span><span>
-            <textarea data-rule-field="${key}">${escape((rule[key] ?? []).join("\n"))}</textarea><div class="hint">${hint}</div></span></label>`;
-			const name = below ? `<span>${escape(t$1(rule.name ?? id, rule.name_zh ?? rule.name ?? id))}</span>` : `<input type="text" data-rule-field="name" value="${escape(rule.name)}" placeholder="${escape(L$3.ruleName)}" aria-label="${escape(L$3.ruleName)}">`;
-			return `<div class="rule" data-rule="${escape(id)}"><label class="check"><input type="checkbox" data-rule-field="enabled" ${rule.enabled === false ? "" : "checked"}> ${name}</label>
-            <details ${openRules.has(id) ? "open" : ""}><summary>${L$3.ruleEdit}</summary>
-            ${area("any", L$3.ruleWordsHint)}${area("none", L$3.ruleWordsHint)}
-            <label class="row"><span>${L$3.ruleLookIn}</span><select data-rule-field="look_in">${hidePlaces.map((place) => `<option value="${place}" ${(rule.look_in ?? "row") === place ? "selected" : ""}>${escape(L$3.rulePlaces[place])}</option>`).join("")}</select></label>
-            ${area("pages", L$3.rulePagesHint)}
-            ${below ? "" : `<div class="buttons"><button class="danger" data-action="rule-delete" data-id="${escape(id)}">${L$3.ruleDelete}</button></div>`}</details></div>`;
-		}
+		const rulesBelow = (id) => id ? mergeHideRules({}, draft.global.hide?.rules) : {};
 		function hideSection(own, hidden) {
-			const below = rulesBelow(scope);
-			const ids = [...new Set([...Object.keys(below), ...Object.entries(own.rules ?? {}).filter(([, rule]) => rule.any).map(([id]) => id)])];
 			const listed = hidden.slice(0, host.hiddenListMax);
 			const entry = ({ site, id, title }) => {
 				const url = host.threadUrl(site, id);
@@ -11213,44 +12817,34 @@ details summary { cursor: pointer; color: #d4d4d8; }
 			return `<section><h3>${L$3.hide}</h3><p class="hint">${L$3.hideHint}</p>
             ${switchRow("hide", L$3.hideOn, own)}${iconRow("hide", L$3.hideIcon, own)}
             <h4>${L$3.rules}</h4><p class="hint">${L$3.rulesHint}${scope ? "" : ` ${L$3.rulesAllSites}`}</p>
-            ${ids.map((id) => ruleCard(id, below[id], own.rules?.[id])).join("")}
+            <div data-rules></div>
             <div class="buttons"><button data-action="rule-add">${L$3.ruleAdd}</button></div>
+            <details data-list="rules"><summary>${L$3.rulesShare}</summary><div class="buttons"><button data-action="rules-copy">${L$3.rulesCopy}</button></div>
+                <textarea data-input="rules" spellcheck="false" aria-label="${escape(L$3.rulesPaste)}" placeholder="${escape(L$3.rulesPasteHint)}"></textarea>
+                <div class="buttons"><button data-action="rules-paste">${L$3.rulesPaste}</button></div></details>
             ${numberRows("hide", hideLimits, L$3.hideNumbers, own)}<p class="hint">${L$3.readsHint}</p>
             ${hidden.length ? `<details ${openHidden ? "open" : ""} data-list="hidden"><summary>${L$3.hiddenList(hidden.length)}</summary><ul class="threads">${listed.map(entry).join("")}</ul>
                 ${hidden.length > listed.length ? `<p class="hint">${L$3.hiddenMore(hidden.length - listed.length)}</p>` : ""}</details>` : ""}</section>`;
 		}
-		function collectRules() {
-			const below = rulesBelow(scope);
-			const changed = { ...layerOf(scope).hide?.rules };
-			openRules.clear();
-			for (const card of Array.from(root.querySelectorAll("[data-rule]"))) {
-				const id = card.dataset.rule;
-				delete changed[id];
-				if (card.querySelector("details").open) openRules.add(id);
-				const field = (key) => card.querySelector(`[data-rule-field="${key}"]`);
-				const said = {
-					enabled: field("enabled").checked,
-					look_in: field("look_in").value,
-					...Object.fromEntries(RULE_LISTS.map((key) => [key, lines(field(key).value)])),
-					...field("name") ? { name: field("name").value.trim() } : {}
-				};
-				const base = below[id];
-				const difference = base ? Object.fromEntries(Object.entries(said).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(base[key]))) : said;
-				if (Object.keys(difference).length) changed[id] = difference;
-			}
-			return changed;
-		}
 		function checkRules() {
+			const problem = editor?.problem();
+			if (problem) throw new Error(problem);
 			for (const [site, layer] of [["", draft.global], ...Object.entries(draft.sites)]) {
 				const rules = layer.hide?.rules ?? {};
 				const below = rulesBelow(site);
 				for (const [id, rule] of Object.entries(rules)) {
-					if (!id.startsWith(OWN_RULE) || below[id]) continue;
-					if (!rule.name && !rule.any?.length) delete rules[id];
-					else if (!rule.name || !rule.any?.length) throw new Error(L$3.ruleIncomplete);
+					if (!isRule(rule) || below[id]) continue;
+					if (!rule.name && !rule.when) delete rules[id];
+					else if (!rule.name || !rule.when) throw new Error(L$3.ruleIncomplete);
 				}
 			}
 		}
+		const ownRules = () => Object.values(layerOf(scope).hide?.rules ?? {}).flatMap(({ enabled = true, name, when, pages = [] }) => name && when ? [{
+			enabled,
+			name,
+			when,
+			pages
+		}] : []);
 		async function render() {
 			const layer = layerOf(scope);
 			const profile = scope ? profileOf(scope) : void 0;
@@ -11312,6 +12906,13 @@ details summary { cursor: pointer; color: #d4d4d8; }
             </main>
             <footer><span class="error" role="alert"></span><button data-action="cancel">${L$3.cancel}</button><button class="primary" data-action="save">${L$3.save}</button></footer>
             </div></div>`;
+			editor = new RuleEditor({
+				container: root.querySelector("[data-rules]"),
+				inherited: rulesBelow(scope),
+				own: { ...layer.hide?.rules },
+				list: !scope || scope === host.currentSiteId ? openList : void 0,
+				open: openRules
+			});
 			updatePreviews();
 		}
 		function collect() {
@@ -11328,10 +12929,9 @@ details summary { cursor: pointer; color: #d4d4d8; }
 				};
 				else layer[group] = value;
 			}
-			const rules = collectRules();
 			layer.hide = {
 				...layer.hide,
-				rules
+				rules: editor.collect()
 			};
 			openHidden = root.querySelector("[data-list=\"hidden\"]")?.open ?? false;
 			const pruned = prune(layer);
@@ -11358,7 +12958,7 @@ details summary { cursor: pointer; color: #d4d4d8; }
 			}
 		}
 		const fail = (error) => {
-			const box = root.querySelector(".error");
+			const box = root.querySelector("footer .error");
 			if (box) box.textContent = error instanceof Error ? error.message : String(error);
 		};
 		const overrides = () => ({
@@ -11381,7 +12981,7 @@ details summary { cursor: pointer; color: #d4d4d8; }
 					return;
 				case "rule-add": {
 					collect();
-					const id = `${OWN_RULE}${crypto.randomUUID().slice(0, 8)}`;
+					const id = newRuleId();
 					const layer = layerOf(scope);
 					layer.hide = {
 						...layer.hide,
@@ -11389,20 +12989,38 @@ details summary { cursor: pointer; color: #d4d4d8; }
 							...layer.hide?.rules,
 							[id]: {
 								name: "",
-								any: []
+								when: "",
+								pages: []
 							}
 						}
 					};
 					openRules.add(id);
 					await render();
-					root.querySelector(`[data-rule="${id}"] [data-rule-field="name"]`)?.focus();
+					editor.focus(id);
 					return;
 				}
-				case "rule-delete":
+				case "rules-copy": {
 					collect();
-					delete layerOf(scope).hide?.rules?.[target.dataset.id];
-					await render();
+					checkRules();
+					const rules = ownRules();
+					if (rules.length) await host.copy(formatRuleList(rules));
+					host.notify(L$3.rulesCopied(rules.length));
 					return;
+				}
+				case "rules-paste": {
+					const added = parseRuleList(root.querySelector("[data-input=\"rules\"]").value);
+					collect();
+					const layer = layerOf(scope);
+					const rules = { ...layer.hide?.rules };
+					for (const rule of added) rules[Object.keys(rules).find((id) => rules[id].name === rule.name) ?? newRuleId()] = rule;
+					layer.hide = {
+						...layer.hide,
+						rules
+					};
+					await render();
+					host.notify(L$3.rulesPasted(added.length));
+					return;
+				}
 				case "show-again": {
 					const { site, id } = target.dataset;
 					const thread = (await host.hidden(site)).find((entry) => entry.id === id);
@@ -12058,7 +13676,8 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 							"link_selector": "a[href*=\"/home/thread/\"]:has(h3), a[href*=\"/home/pins/\"]:has(h3)",
 							"title_selector": "h3",
 							"title_attribute": "title",
-							"exclude_selectors": ["aside", "[data-ad]"]
+							"exclude_selectors": ["aside", "[data-ad]"],
+							"fields": {}
 						},
 						{
 							"name": "favorites",
@@ -12067,7 +13686,8 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 							"row_selector": "a[href*=\"/home/thread/\"]:has(time)",
 							"link_selector": "a[href*=\"/home/thread/\"]",
 							"title_selector": "div:has(+ div > time)",
-							"exclude_selectors": ["aside"]
+							"exclude_selectors": ["aside"],
+							"fields": {}
 						},
 						{
 							"name": "forum-thread-items",
@@ -12081,7 +13701,8 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 							"link_selector": "a[href*=\"/home/thread/\"]:has(h3), a[href*=\"/home/pins/\"]:has(h3)",
 							"title_selector": "h3",
 							"title_attribute": "title",
-							"exclude_selectors": ["aside", "[data-ad]"]
+							"exclude_selectors": ["aside", "[data-ad]"],
+							"fields": {}
 						},
 						{
 							"name": "legacy-home-thread-items",
@@ -12090,7 +13711,8 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 							"row_selector": "[data-sentry-component=\"HomeThreadItem\"]",
 							"link_selector": "a[href*=\"/home/pins/\"]",
 							"title_selector": "h3",
-							"exclude_selectors": ["aside", "[data-ad]"]
+							"exclude_selectors": ["aside", "[data-ad]"],
+							"fields": {}
 						}
 					],
 					"label_selector": "main h1"
@@ -12131,72 +13753,7 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 					"icon": "🙈",
 					"max_reads": 30,
 					"retry_minutes": 120,
-					"rules": {
-						"citizens": {
-							"enabled": false,
-							"name": "Jobs for citizens or with a security clearance only",
-							"name_zh": "只要公民或要求安全许可的职位",
-							"look_in": "post",
-							"any": [
-								"/\\b(?:must|only|needs?|requires?|required|requiring|limited to|restricted to)\\b(?:U\\.S\\.|[^.。;；]){0,40}\\bcitizen(?:s|ship)?\\b/",
-								"/\\bcitizen(?:s|ship)?\\b[^.。;；]{0,20}\\b(?:only|required|needed|must|mandatory)\\b/",
-								"/\\b(?:security|secret|public trust) clearance\\b/",
-								"/\\bTS\\/SCI\\b/",
-								"/\\bUSC(?: ?(?:or|\\/|和|或) ?GC)? ?only\\b/",
-								"/(?:只|仅|必须|需要|要求|限)[^。；;，,]{0,12}(?:公民|citizen)/",
-								"/(?:公民|citizen)[^。；;，,]{0,8}(?:必须|要求|才(?:能|可|行))/"
-							],
-							"none": [
-								"/(?:不|无|没有?)(?:需要?|要求|限|用|必)[^。；;，,]{0,10}(?:公民|身份|citizen)/",
-								"/\\bno (?:US )?(?:citizenship|(?:security )?clearance)\\b/",
-								"/\\b(?:citizen(?:ship)?|clearance)\\b[^.。;；]{0,20}\\bnot (?:required|needed|necessary)\\b/",
-								"/(?:部分|有些|有的|个别|某些)[^。；;]{0,30}(?:公民|citizen|clearance)/",
-								"/\\bsome (?:roles|positions|teams|jobs|openings)\\b[^.。;；]{0,40}\\b(?:citizen|clearance)/"
-							],
-							"pages": ["/home/forum/198"]
-						},
-						"no-sponsorship": {
-							"enabled": false,
-							"name": "Jobs without visa sponsorship",
-							"name_zh": "不提供签证支持的职位",
-							"look_in": "post",
-							"any": [
-								"/\\b(?:no|not|without|cannot|can.t|unable to|won.t|doesn.t|don.t)\\b[^.。;；]{0,30}\\bsponsor(?:ship|s|ing)?\\b/",
-								"/(?:不|不能|不会|无法|没有|暂不) ?(?:提供|支持|办|给)? ?(?:sponsor|H-?1B|签证|抽签)/",
-								"/(?:green ?card|\\bGC\\b|绿卡)[^.。;；，,]{0,10}(?:\\bonly\\b|required|必须)/",
-								"/(?:只|仅|限|必须)[^。；;，,]{0,12}(?:绿卡|green ?card|\\bGC\\b)/"
-							],
-							"none": [
-								"/\\b(?:can|will|do|does|provides?|offers?|with) (?:visa )?sponsor/",
-								"/(?<![不法没])(?:可以?|能|提供|支持) ?(?:sponsor|H-?1B)/",
-								"/(?:部分|有些|有的|个别|某些)[^。；;]{0,30}(?:sponsor|H-?1B|绿卡)/"
-							],
-							"pages": ["/home/forum/198"]
-						},
-						"outside-us": {
-							"enabled": false,
-							"name": "Jobs outside the US",
-							"name_zh": "不在美国的职位",
-							"look_in": "row",
-							"any": [
-								"加拿大",
-								"欧洲",
-								"澳大利亚",
-								"中国大陆",
-								"亚洲地区",
-								"南美地区"
-							],
-							"none": [
-								"美国",
-								"全球",
-								"湾区",
-								"西雅图",
-								"纽约",
-								"/\\bUSA?\\b/"
-							],
-							"pages": ["/home/forum/198"]
-						}
-					},
+					"rules": {},
 					"post": {
 						"endpoint": "https://api.1point3acres.com/api/v3/home-threads/{thread_id}",
 						"text": "thread.message_bbcode",
@@ -13101,7 +14658,11 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 					"link_selector": "a.xst",
 					"exclude_selectors": [],
 					"activity_selector": "td.by:last-of-type em span[title], td.by:last-of-type em a",
-					"activity_attribute": "title"
+					"activity_attribute": "title",
+					"fields": {
+						"author": { "selector": "td.by cite" },
+						"replies": { "selector": "td.num a" }
+					}
 				}] },
 				"runtime": {
 					"poll_ms": 500,
@@ -13216,7 +14777,11 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 					"link_selector": "a.xst",
 					"exclude_selectors": [],
 					"activity_selector": "td.by:last-of-type em span[title], td.by:last-of-type em a",
-					"activity_attribute": "title"
+					"activity_attribute": "title",
+					"fields": {
+						"author": { "selector": "td.by cite" },
+						"replies": { "selector": "td.num a" }
+					}
 				}] },
 				"runtime": {
 					"poll_ms": 500,
@@ -13348,7 +14913,15 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 						"link_selector": "a.title[href*=\"/t/\"], a.raw-topic-link[href*=\"/t/\"]",
 						"exclude_selectors": ["aside"],
 						"activity_selector": ".activity .relative-date, .age .relative-date",
-						"activity_attribute": "data-time"
+						"activity_attribute": "data-time",
+						"fields": {
+							"author": {
+								"selector": ".posters a[data-user-card]",
+								"attribute": "data-user-card"
+							},
+							"board": { "selector": ".badge-category__name" },
+							"replies": { "selector": ".posts-map .number" }
+						}
 					}, {
 						"name": "search-results",
 						"route_names": ["search"],
@@ -13356,7 +14929,8 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 						"row_selector": ".fps-result",
 						"link_selector": "a.search-link[href*=\"/t/\"]",
 						"title_selector": ".topic-title",
-						"exclude_selectors": ["aside"]
+						"exclude_selectors": ["aside"],
+						"fields": {}
 					}],
 					"label_selector": "h1"
 				},
@@ -13514,7 +15088,21 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 					"link_selector": "shreddit-post a[slot=\"full-post-link\"], shreddit-post a[slot=\"title\"]",
 					"title_selector": "shreddit-post",
 					"title_attribute": "post-title",
-					"exclude_selectors": ["#right-sidebar-container", "aside"]
+					"exclude_selectors": ["#right-sidebar-container", "aside"],
+					"fields": {
+						"author": {
+							"selector": "shreddit-post",
+							"attribute": "author"
+						},
+						"board": {
+							"selector": "shreddit-post",
+							"attribute": "subreddit-prefixed-name"
+						},
+						"replies": {
+							"selector": "shreddit-post",
+							"attribute": "comment-count"
+						}
+					}
 				}, {
 					"name": "old-sitetable",
 					"route_names": [
@@ -13526,7 +15114,12 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 					"row_selector": ".thing.link",
 					"link_selector": "a.comments",
 					"title_selector": "a.title",
-					"exclude_selectors": [".promoted", ".side"]
+					"exclude_selectors": [".promoted", ".side"],
+					"fields": {
+						"author": { "attribute": "data-author" },
+						"board": { "attribute": "data-subreddit" },
+						"replies": { "attribute": "data-comments-count" }
+					}
 				}] },
 				"runtime": {
 					"poll_ms": 500,
@@ -13675,7 +15268,11 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 					"link_selector": "a.xst",
 					"exclude_selectors": [],
 					"activity_selector": "td.by:last-of-type em span[title], td.by:last-of-type em a",
-					"activity_attribute": "title"
+					"activity_attribute": "title",
+					"fields": {
+						"author": { "selector": "td.by cite" },
+						"replies": { "selector": "td.num a" }
+					}
 				}] },
 				"runtime": {
 					"poll_ms": 500,
@@ -13815,7 +15412,15 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 						"link_selector": "a.title[href*=\"/t/\"], a.raw-topic-link[href*=\"/t/\"]",
 						"exclude_selectors": ["aside"],
 						"activity_selector": ".activity .relative-date, .age .relative-date",
-						"activity_attribute": "data-time"
+						"activity_attribute": "data-time",
+						"fields": {
+							"author": {
+								"selector": ".posters a[data-user-card]",
+								"attribute": "data-user-card"
+							},
+							"board": { "selector": ".badge-category__name" },
+							"replies": { "selector": ".posts-map .number" }
+						}
 					}, {
 						"name": "search-results",
 						"route_names": ["search"],
@@ -13823,7 +15428,8 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 						"row_selector": ".fps-result",
 						"link_selector": "a.search-link[href*=\"/t/\"]",
 						"title_selector": ".topic-title",
-						"exclude_selectors": ["aside"]
+						"exclude_selectors": ["aside"],
+						"fields": {}
 					}],
 					"label_selector": "h1"
 				},
@@ -14018,7 +15624,12 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 					"link_selector": "a.topic-link[href^=\"/t/\"]",
 					"exclude_selectors": ["#Rightbar"],
 					"activity_selector": ".topic_info span[title]",
-					"activity_attribute": "title"
+					"activity_attribute": "title",
+					"fields": {
+						"author": { "selector": ".topic_info strong a[href^=\"/member/\"]" },
+						"board": { "selector": ".topic_info a.node" },
+						"replies": { "selector": "a.count_livid, a.count_orange" }
+					}
 				}] },
 				"runtime": {
 					"poll_ms": 500,
@@ -14274,6 +15885,13 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 			if (Number.isFinite(time)) return new Date(time).toISOString();
 		}
 	}
+	function fieldsOf(element, layout) {
+		return Object.fromEntries(Object.entries(layout.fields).flatMap(([name, { selector, attribute }]) => {
+			const node = selector ? element.querySelector(selector) : element;
+			const value = (attribute ? node?.getAttribute(attribute) : node?.textContent)?.trim();
+			return value ? [[name, value]] : [];
+		}));
+	}
 	var ProfileBatchCapability = class {
 		profile;
 		fetchContent;
@@ -14355,7 +15973,8 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 								url: url.href,
 								element,
 								link,
-								activity: activityOf(element, layout, this.profile.metadata?.utc_offset)
+								activity: activityOf(element, layout, this.profile.metadata?.utc_offset),
+								fields: fieldsOf(element, layout)
 							});
 							break;
 						}
@@ -15925,19 +17544,25 @@ a:focus-visible { outline: 2px solid ${colors.link}; outline-offset: 2px; border
 			}))]))
 		};
 	}
-	function hiddenBy(thread, known, config, address) {
-		const mark = known.marks[thread.id];
-		if (mark) return mark.hidden ? { by: "reader" } : void 0;
-		if (known.answered.has(thread.id)) return void 0;
-		const hit = matchHideRules(config.rules, {
-			title: thread.title,
-			row: thread.row,
-			post: known.posts[thread.id]?.text
-		}, address);
-		return hit && {
+	function threadFacts(row, posts) {
+		const fields = Object.entries(row.fields ?? {}).map(([name, value]) => [name, ruleFields[name].kind === "number" ? readCount(value) : value]);
+		return {
+			...Object.fromEntries(fields),
+			title: row.title,
+			text: [row.title, rowText(row.element)],
+			post: posts[row.id]?.text || void 0
+		};
+	}
+	function decide(row, known, config, address) {
+		const mark = known.marks[row.id];
+		if (mark) return mark.hidden ? { hidden: { by: "reader" } } : {};
+		if (known.answered.has(row.id)) return {};
+		const { hit, needsPost } = matchHideRules(config.rules, threadFacts(row, known.posts), address);
+		if (hit) return { hidden: {
 			by: "rule",
 			...hit
-		};
+		} };
+		return needsPost && !known.posts[row.id] ? { needsPost } : {};
 	}
 	function rowText(element) {
 		const parts = [];
@@ -16002,7 +17627,7 @@ a:focus-visible { outline: 2px solid ${colors.link}; outline-offset: 2px; border
 		hide: (title) => t$1(`Hide ${title}`, `不再显示：${title}`),
 		hideHint: t$1("Hide this thread on lists", "以后在列表里不显示这个帖子"),
 		byReader: t$1("You hid this", "你隐藏的"),
-		byRule: (name, text) => t$1(`Hidden by the rule “${name}”: ${text}`, `被规则“${name}”隐藏：${text}`),
+		byRule: (name, text) => t$1(`Hidden by the rule “${name}”`, `被规则“${name}”隐藏`) + (text ? t$1(`: ${text}`, `：${text}`) : ""),
 		showAgain: t$1("Show again", "恢复显示"),
 		alwaysShow: t$1("Always show this one", "这个帖子一直显示"),
 		count: (count) => t$1(`${count} hidden`, `已隐藏 ${count}`),
@@ -16039,17 +17664,13 @@ a:focus-visible { outline: 2px solid ${colors.link}; outline-offset: 2px; border
 			if (looks) this.posts ??= await this.options.posts();
 			const posts = this.posts ?? {};
 			this.decided.clear();
-			for (const row of rows) this.decided.set(row.id, hiddenBy({
-				id: row.id,
-				title: row.title,
-				row: rowText(row.element)
-			}, {
+			for (const row of rows) this.decided.set(row.id, decide(row, {
 				marks,
 				answered,
 				posts
 			}, config, address));
 			if (!looks) return;
-			const next = rows.map((row) => row.id).filter((id) => !this.decided.get(id) && !marks[id] && !answered.has(id) && !posts[id] && !this.asked.has(id)).slice(0, Math.max(0, config.max_reads - this.asked.size));
+			const next = rows.map((row) => row.id).filter((id) => this.decided.get(id)?.needsPost && !this.asked.has(id)).slice(0, Math.max(0, config.max_reads - this.asked.size));
 			if (next.length && !this.reading) this.read(next);
 		}
 		async read(ids) {
@@ -16069,7 +17690,7 @@ a:focus-visible { outline: 2px solid ${colors.link}; outline-offset: 2px; border
 			}
 		}
 		place(row, host, wrapper) {
-			const hidden = this.decided.get(row.id);
+			const hidden = this.decided.get(row.id)?.hidden;
 			const visible = !hidden || this.reveal;
 			this.placeButton(row, wrapper, !hidden);
 			this.placeNote(row, host, visible ? hidden : void 0);
@@ -16085,7 +17706,7 @@ a:focus-visible { outline: 2px solid ${colors.link}; outline-offset: 2px; border
 			this.placeNote(row, host, void 0);
 		}
 		update() {
-			const count = [...this.decided.values()].filter(Boolean).length;
+			const count = [...this.decided.values()].filter(({ hidden }) => hidden).length;
 			const parts = [...count ? [L.count(count)] : [], ...this.waiting.size ? [L.reading(this.waiting.size)] : []];
 			this.control.textContent = `${this.options.config.icon} ${parts.join(" · ")}`;
 			this.control.disabled = !count;
@@ -16123,7 +17744,7 @@ a:focus-visible { outline: 2px solid ${colors.link}; outline-offset: 2px; border
 				existing?.remove();
 				return;
 			}
-			const reason = hidden.by === "reader" ? L.byReader : L.byRule(t$1(hidden.name, hidden.name_zh ?? hidden.name), hidden.text);
+			const reason = hidden.by === "reader" ? L.byReader : L.byRule(hidden.name, hidden.text);
 			if (existing?.firstChild?.textContent === reason) return;
 			existing?.remove();
 			const { document, fontFamily } = this.options;
@@ -16375,6 +17996,29 @@ a:focus-visible { outline: 2px solid ${colors.link}; outline-offset: 2px; border
 			marks: marks[siteId] ?? {},
 			answered: new Set(replies.map((reply) => reply.threadId))
 		};
+	}
+	var allHideKnowledge = async (siteId) => ({
+		...await hideKnowledge(siteId),
+		posts: (await loadPosts(siteId)).posts
+	});
+	var openRows = (profile) => new ProfileBatchCapability(profile, async () => null, {
+		document,
+		url: () => window.location.href
+	}).extractRows();
+	async function openList() {
+		const profile = currentProfile();
+		if (!profile || classifyRoute(window.location.href, profile)?.kind !== "listing") return void 0;
+		const { marks, answered, posts } = await allHideKnowledge(profile.site.id);
+		const rows = openRows(profile).map((row) => ({
+			title: row.title,
+			facts: threadFacts(row, posts),
+			kept: answered.has(row.id) || marks[row.id]?.hidden === false,
+			asked: !!posts[row.id]
+		}));
+		return rows.length ? {
+			address: listAddress(),
+			rows
+		} : void 0;
 	}
 	function untilVisible(signal) {
 		if (document.visibilityState === "visible" || signal.aborted) return Promise.resolve();
@@ -16808,21 +18452,11 @@ a:focus-visible { outline: 2px solid ${colors.link}; outline-offset: 2px; border
 		async listRows() {
 			const profile = currentProfile();
 			if (!profile || classifyRoute(window.location.href, profile)?.kind !== "listing") return null;
-			const rows = new ProfileBatchCapability(profile, async () => null, {
-				document,
-				url: () => window.location.href
-			}).extractRows();
+			const rows = openRows(profile);
 			const done = new Set((await getDownloadHistory()).filter((record) => record.site === profile.site.id).map((record) => record.id));
-			const known = {
-				...await hideKnowledge(profile.site.id),
-				posts: (await loadPosts(profile.site.id)).posts
-			};
+			const known = await allHideKnowledge(profile.site.id);
 			return rows.map((row) => {
-				const hidden = profile.hide.enabled ? hiddenBy({
-					id: row.id,
-					title: row.title,
-					row: rowText(row.element)
-				}, known, profile.hide, listAddress()) : void 0;
+				const hidden = profile.hide.enabled ? decide(row, known, profile.hide, listAddress()).hidden : void 0;
 				return {
 					id: row.id,
 					title: row.title,
@@ -17095,6 +18729,7 @@ a:focus-visible { outline: 2px solid ${colors.link}; outline-offset: 2px; border
 			importSettings,
 			hidden: async (siteId) => hiddenThreads(await loadMarks(), siteId),
 			hiddenListMax: ui.ui.hidden.list_max,
+			openList,
 			showAgain: (thread) => markThread(thread.site, thread.id, thread.title, false),
 			threadUrl: (siteId, id) => threadUrl(compiledConfig.adapters[siteId], id),
 			agentEnabled: async (siteId) => !!await agentHost.token(siteId),
