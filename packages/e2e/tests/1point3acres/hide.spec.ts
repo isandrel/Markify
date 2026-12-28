@@ -11,7 +11,7 @@ hideSuite({ id: '1point3acres', listing: BOARD, threads: referralIds.map(entry),
 test.describe('the rules that come with 1Point3Acres', () => {
     const rule = (page: import('@playwright/test').Page, id: string) => page.locator(`#markify-settings [data-rule="${id}"]`);
 
-    test('are off, and ask for nothing, until turned on in the settings; then posts are read once', async ({ markify, page }) => {
+    test('are off, and ask for nothing, until turned on in the settings; then posts are read once', async ({ markify, page }, info) => {
         await markify.open(BOARD);
         await expect(page.locator('.markify-batch-checkbox')).toHaveCount(referralIds.length);
         await page.waitForTimeout(1000);
@@ -21,6 +21,9 @@ test.describe('the rules that come with 1Point3Acres', () => {
         await markify.runMenu('Settings');
         await expect(rule(page, 'citizens')).toContainText('Jobs for citizens or with a security clearance only');
         await rule(page, 'citizens').locator('[data-rule-field="enabled"]').check();
+        await rule(page, 'citizens').locator('summary').click();
+        await rule(page, 'citizens').scrollIntoViewIfNeeded();
+        await info.attach('hide-settings', { body: await page.screenshot(), contentType: 'image/png' });
         await Promise.all([page.waitForEvent('load'), page.locator('#markify-settings [data-action="save"]').click()]);
         await markify.ready();
         // Only what was changed is stored, so the words follow later versions.
