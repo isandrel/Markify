@@ -222,6 +222,31 @@ test.describe('rules on a board', () => {
     });
 });
 
+for (const [name, viewport] of Object.entries({ phone: { width: 390, height: 844 }, tablet: { width: 820, height: 1180 }, desktop: { width: 1440, height: 900 } })) {
+    test.describe(`rule editor, ${name}`, () => {
+        test.use({ viewport, hasTouch: name !== 'desktop' });
+        test('groups, a pattern and the preview fit the window', async ({ markify, page }, info) => {
+            setRules(markify, ID, { 'user-a': { name: 'Strings', when: '(title contains ["guitar", "吉他"] or anywhere matches /nylon strings?|violin bows?/) and not (region is "上海" or ("piano" and replies > 100))', pages: ['/home/forum/160'] } });
+            await markify.open(BOARD);
+            await markify.runMenu('Settings');
+            const rule = settings(page, '[data-rule="user-a"]');
+            await rule.locator('[data-part="rule"] > summary').click();
+            await rule.locator('[data-part="text"] > summary').click();
+            await rule.locator('[data-part="preview"] summary').click();
+            await rule.scrollIntoViewIfNeeded();
+            const card = (await rule.boundingBox())!;
+            for (const part of await rule.locator('select, textarea, button, input, .group').all()) {
+                if (!await part.isVisible()) continue;
+                const box = (await part.boundingBox())!;
+                expect(box.x).toBeGreaterThanOrEqual(card.x);
+                expect(box.x + box.width).toBeLessThanOrEqual(card.x + card.width);
+            }
+            const picture = await rule.screenshot();
+            await info.attach(`rule-editor-${name}`, { body: picture, contentType: 'image/png' });
+        });
+    });
+}
+
 test.describe('in Chinese', () => {
     test.use({ locale: 'zh-CN' });
     test('reasons and what is wrong with a rule follow the browser language', async ({ markify, page }, info) => {
