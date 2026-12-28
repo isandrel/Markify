@@ -235,8 +235,9 @@ for (const [name, viewport] of Object.entries({ phone: { width: 390, height: 844
             await rule.locator('[data-part="preview"] summary').click();
             await rule.scrollIntoViewIfNeeded();
             const card = (await rule.boundingBox())!;
-            const found = rule.locator('[data-part="preview"] li').first();
-            await expect(found).toHaveCSS('align-items', 'flex-start');
+            // The threads it names stand at the left edge of their list.
+            const [list, title] = await Promise.all(['.threads', '.threads li span'].map(part => rule.locator(`[data-part="preview"] ${part}`).first().boundingBox()));
+            expect(title!.x - list!.x).toBeLessThan(2);
             for (const part of await rule.locator('select, textarea, button, input, .group').all()) {
                 if (!await part.isVisible()) continue;
                 const box = (await part.boundingBox())!;
