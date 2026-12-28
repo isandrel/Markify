@@ -58,6 +58,14 @@ button:hover { background: #52525b; }
 button.primary { background: #7c3aed; border-color: #7c3aed; }
 button.primary:hover { background: #6d28d9; }
 button.danger { border-color: #7f1d1d; background: #450a0a; }
+h4 { margin: 14px 0 0; font-size: 14px; color: #e4e4e7; }
+.rule { margin: 8px 0; padding: 8px 12px; border: 1px solid #3f3f46; border-radius: 10px; }
+.rule label.check { white-space: normal; }
+.rule details { margin-top: 4px; font-size: 13px; }
+.threads { margin: 8px 0 0; padding: 0; list-style: none; max-height: 260px; overflow-y: auto; }
+.threads li { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #27272a; }
+.threads a, .threads span { color: #c4b5fd; overflow-wrap: anywhere; }
+.threads button { flex-shrink: 0; padding: 4px 10px; }
 .error { color: #fca5a5; white-space: pre-wrap; flex: 1; font-size: 12px; }
 details summary { cursor: pointer; color: #d4d4d8; }
 @media (max-width: 560px) { label.row { grid-template-columns: 1fr; } }

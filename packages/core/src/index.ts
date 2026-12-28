@@ -59,6 +59,8 @@ export { fetchThreadList, matchWatchRules } from './adapters/watch';
 export type { ListedThread, WatchConfig, WatchHit } from './adapters/watch';
 export { fetchOwnReplies } from './adapters/replies';
 export type { OwnReplies, OwnReply, RepliesConfig } from './adapters/replies';
+export { fetchFirstPost, matchHideRules, rulesNeedPosts } from './adapters/hide';
+export type { HideConfig, HideHit, HideRules, ThreadTexts } from './adapters/hide';
 export { classifyRoute, classifyRegistryRoute } from './adapters/routes';
 export type { SiteAdapter } from './adapters/base';
 export { ConversionError, stopsBatch } from './errors';

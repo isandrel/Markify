@@ -133,6 +133,66 @@ export const repliesSchema = z.strictObject({
 });
 /** For overrides: what a user may change without touching the reviewed profile. */
 export const repliesOverrideSchema = z.strictObject(repliesFields).partial();
+/** Bounds of what a user may set; the settings page offers the same. */
+export const hideLimits = {
+    max_reads: { min: 0, max: 100 },
+    retry_minutes: { min: 5, max: 1440 },
+} as const;
+/** Where a rule looks: the thread's title, everything its row shows, or also the first post, which costs one request per thread. */
+export const hidePlaces = ['title', 'row', 'post'] as const;
+/** Words are found anywhere, ignoring case; `/…/` is a regular expression. */
+const words = z.string().trim().min(1).max(500).refine(value => { const own = /^\/(.+)\/$/.exec(value); if (!own) return true; try { new RegExp(own[1], 'iu'); return true; } catch { return false; } }, 'Expected a valid regular expression between the slashes');
+const ruleFields = {
+    enabled: z.boolean(),
+    name: z.string().trim().min(1).max(80),
+    /** The name in Chinese, for rules that come with a profile. */
+    name_zh: z.string().trim().min(1).max(80),
+    look_in: z.enum(hidePlaces),
+    /** A thread that says any of these is hidden … */
+    any: z.array(words).min(1).max(100),
+    /** … unless it also says one of these. */
+    none: z.array(words).max(100),
+    /** Only on lists whose address holds one of these (`/forum/198`); without any, on every list. */
+    pages: z.array(z.string().trim().min(1).max(200)).max(50),
+};
+const ruleSchema = z.strictObject({
+    enabled: ruleFields.enabled.default(true),
+    name: ruleFields.name, name_zh: ruleFields.name_zh.optional(),
+    look_in: ruleFields.look_in.default('row'),
+    any: ruleFields.any, none: ruleFields.none.default([]), pages: ruleFields.pages.default([]),
+});
+const ruleId = z.string().regex(/^[a-z0-9][a-z0-9-]*$/, 'Expected lower-case letters, digits and dashes');
+const hideFields = {
+    enabled: z.boolean(),
+    icon: repliesFields.icon,
+    /** Most first posts read per visit to a list. 0 never reads any. */
+    max_reads: within(hideLimits.max_reads),
+    /** The wait after a rate limit or human check. */
+    retry_minutes: within(hideLimits.retry_minutes),
+};
+/** Threads the reader does not want on lists: marked by hand, or met by a rule. */
+export const hideSchema = z.strictObject({
+    enabled: hideFields.enabled.default(true),
+    icon: hideFields.icon.default('🙈'),
+    max_reads: hideFields.max_reads.default(30),
+    retry_minutes: hideFields.retry_minutes.default(120),
+    /** By id, so that a user's change of one rule survives an update of the others. */
+    rules: z.record(ruleId, ruleSchema).default({}),
+    /** How to read a thread's first post alone. Without it, rules that look there see only the row. */
+    post: z.strictObject({
+        endpoint: template(['base_url', 'thread_id']),
+        /** Where the text is in a JSON answer; without it the answer is the text. */
+        text: path.optional(),
+        text_format: z.enum(['text', 'html', 'bbcode']).default('text'),
+        /** Characters kept of each, and for how many days, so that a post is asked for once. */
+        keep_length: z.number().int().min(100).max(20000).default(4000),
+        keep_days: z.number().int().min(1).max(365).default(30),
+        /** Pause between two posts. */
+        delay: z.strictObject({ min_ms: z.number().int().min(500).max(60000), max_ms: z.number().int().min(500).max(60000) }).default({ min_ms: 1500, max_ms: 3000 }),
+    }).optional(),
+});
+/** For overrides: a rule holds only what the user changed of it. */
+export const hideOverrideSchema = z.strictObject({ ...hideFields, rules: z.record(ruleId, z.strictObject(ruleFields).partial()) }).partial();
 const bodyVars = ['title', 'author', 'posted_at', 'updated_at', 'downloaded_at', 'url', 'views', 'replies', 'favorites', 'frontmatter', 'date', 'content', 'comments', 'index', 'delimiter', 'count', 'nested', 'missing', 'reason', 'score', 'id', 'reply_to', 'stats', 'label', 'value'];
 export const templateBlockSchema = z.strictObject({ template: template(bodyVars) });
 /** `locked` is written in place of an answer the site shows only after unlocking it. */
@@ -148,6 +208,7 @@ export const profileSchema = z.strictObject({
     runtime: runtimeSchema.prefault({}),
     watch: watchSchema.optional(),
     replies: repliesSchema.optional(),
+    hide: hideSchema.prefault({}),
     api: z.strictObject({
         raw_endpoint: endpoint.optional(), json_endpoint: endpoint.optional(), thread_endpoint: endpoint.optional(), posts_endpoint: endpoint.optional(),
         /** v2ex-api: the topic's web page, for supplements and topic tags the API leaves out. */
@@ -251,6 +312,9 @@ export const profileSchema = z.strictObject({
         if (p.replies.list_endpoint.includes('{cursor}') !== !!p.replies.next_cursor) fail(['replies', 'next_cursor'], 'Goes together with {cursor}');
         if (p.replies.reply_url.includes('{number}') && !p.replies.fields.number) fail(['replies', 'fields', 'number'], 'Required for {number}');
     }
+    checkEndpoint(['hide', 'post', 'endpoint'], p.hide.post?.endpoint);
+    if (p.hide.post && !p.hide.post.endpoint.includes('{thread_id}')) fail(['hide', 'post', 'endpoint'], 'Must include {thread_id}');
+    if (p.hide.post && p.hide.post.delay.min_ms > p.hide.post.delay.max_ms) fail(['hide', 'post', 'delay'], 'min_ms must not exceed max_ms');
     for (const key of ['raw_endpoint', 'json_endpoint', 'thread_endpoint', 'posts_endpoint', 'nested_endpoint', 'options_endpoint', 'html_endpoint'] as const) checkEndpoint(['api', key], p.api[key]);
 });
 

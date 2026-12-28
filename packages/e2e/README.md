@@ -34,6 +34,8 @@ The Discourse suite covers raw-page joining, Discourse-only syntax (uploads, quo
 
 `support/replies-suite.ts` covers the marks of threads the reader has answered, for every site with a `[replies]` section: hover, click, touch and keyboard, the links, how often the site is asked, signed out, a rate limit, turning it off, and a screenshot at phone, tablet and desktop size.
 
+`support/hide-suite.ts` covers hiding threads for a site: by hand on a row and from the thread's page, a rule made in the settings, a rule that reads the first post, backup and restore, and screenshots at the three sizes.
+
 ## Real-site checks
 
 `.github/workflows/live-e2e.yml` runs the `live` project every Monday and when started by hand (**site** limits it to one site, for fewer requests). It uses public content only.

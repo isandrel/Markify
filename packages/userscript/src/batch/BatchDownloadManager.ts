@@ -28,6 +28,18 @@ export interface RowMarks {
     place(wrapper: HTMLElement, threadId: string): void;
     clear(): void;
 }
+/** Takes rows off the list; `prepare` decides for all of them before `place` is called for each. */
+export interface RowHiding {
+    prepare(rows: readonly BatchRow[]): Promise<void>;
+    /** Hides or shows the row. Returns whether it can be seen; only then can it be selected. */
+    place(row: BatchRow, host: HTMLElement, wrapper: HTMLElement): boolean;
+    /** Leaves the row as the site made it. */
+    release(row: BatchRow, host: HTMLElement): void;
+    /** After the rows: brings `control` up to date. Returns whether it has anything to say and belongs in the panel. */
+    update(): boolean;
+    clear(): void;
+    readonly control: HTMLElement;
+}
 export interface BatchFile { name: string; input: string }
 export interface BatchServices {
     document: Document;
@@ -40,8 +52,11 @@ export interface BatchServices {
     delay: (signal: AbortSignal) => Promise<void>;
     notify: (message: string) => void;
     marks?: RowMarks;
+    hiding?: RowHiding;
 }
-interface OwnedRow { host: HTMLElement; row: BatchRow; wrapper: HTMLElement; checkbox: HTMLInputElement; position: string; padding: string }
+interface OwnedRow { host: HTMLElement; row: BatchRow; wrapper: HTMLElement; checkbox: HTMLInputElement; position: string; padding: string; visible: boolean }
+/** Room at the left of a row for the checkbox, and for the button beside it. */
+const ROOM = { checkbox: 36, button: 24 };
 
 /** Always release the object URL, including click failures. History has a separate failure boundary. */
 export function initiateDownload(blob: Blob, filename: string, doc: Document = document): void {
@@ -130,7 +145,7 @@ export class BatchDownloadManager {
         while (this.refreshAgain && this.active(generation)) {
             this.refreshAgain = false;
             const discovered = this.adapter.extractRows();
-            const [records] = await Promise.all([this.services.history(), this.services.marks?.prepare()]);
+            const [records] = await Promise.all([this.services.history(), this.services.marks?.prepare(), this.services.hiding?.prepare(discovered)]);
             if (!this.active(generation)) return;
             const current = new Map(discovered.filter(row => row.element.isConnected).map(row => [row.id, row]));
             for (const [id, owned] of this.rows) {
@@ -146,7 +161,11 @@ export class BatchDownloadManager {
                 this.rows.set(row.id, owned);
                 this.indicate(owned, records.find(entry => entry.site === this.adapter.siteId && entry.id === row.id));
                 this.services.marks?.place(owned.wrapper, row.id);
+                owned.visible = this.services.hiding?.place(row, owned.host, owned.wrapper) ?? true;
+                if (!owned.visible) this.selected.delete(row.id);
             }
+            const { hiding } = this.services;
+            if (hiding?.update()) this.panel?.append(hiding.control); else hiding?.control.remove();
             this.updateControls();
         }
     }
@@ -156,7 +175,7 @@ export class BatchDownloadManager {
         const wrapper = doc.createElement('div');
         wrapper.className = 'markify-checkbox-wrapper';
         wrapper.dataset.markifyOwned = 'row';
-        wrapper.style.cssText = 'position:absolute;left:8px;top:50%;transform:translateY(-50%);z-index:20;display:flex;align-items:center;pointer-events:auto;';
+        wrapper.style.cssText = 'position:absolute;left:8px;top:50%;transform:translateY(-50%);z-index:20;display:grid;grid-template-columns:min-content min-content;align-items:center;pointer-events:auto;';
         const checkbox = doc.createElement('input');
         checkbox.type = 'checkbox';
         checkbox.className = 'markify-batch-checkbox';
@@ -183,10 +202,10 @@ export class BatchDownloadManager {
         });
         wrapper.appendChild(checkbox);
         const host = row.element.tagName === 'TR' ? row.link.closest<HTMLElement>('td, th') ?? row.element : row.element;
-        const owned = { host, row, wrapper, checkbox, position: host.style.position, padding: host.style.paddingLeft };
+        const owned = { host, row, wrapper, checkbox, position: host.style.position, padding: host.style.paddingLeft, visible: true };
         const padding = Number.parseFloat(doc.defaultView?.getComputedStyle?.(host).paddingLeft ?? '') || 0;
         host.style.position = 'relative';
-        host.style.paddingLeft = `${padding + 36}px`;
+        host.style.paddingLeft = `${padding + ROOM.checkbox + (this.services.hiding ? ROOM.button : 0)}px`;
         host.appendChild(wrapper);
         return owned;
     }
@@ -204,10 +223,11 @@ export class BatchDownloadManager {
         indicator.dataset.markifyStatus = status;
         indicator.textContent = changed ? '✓↻' : '✓';
         indicator.title = changed ? 'Downloaded; updated since' : 'Already downloaded';
-        indicator.style.cssText = `color:${changed ? '#f59e0b' : '#22c55e'};margin-left:4px;`;
+        indicator.style.cssText = `color:${changed ? '#f59e0b' : '#22c55e'};margin-left:4px;grid-area:var(--markify-saved, 1/2);`;
         if (!existing) wrapper.appendChild(indicator);
     }
     private detach(owned: OwnedRow): void {
+        this.services.hiding?.release(owned.row, owned.host);
         owned.wrapper.remove();
         owned.host.style.position = owned.position;
         owned.host.style.paddingLeft = owned.padding;
@@ -220,6 +240,7 @@ export class BatchDownloadManager {
         this.observer?.disconnect();
         clearTimeout(this.timer);
         this.services.marks?.clear();
+        this.services.hiding?.clear();
         for (const owned of this.rows.values()) this.detach(owned);
         this.rows.clear();
         this.selected.clear();
@@ -232,14 +253,14 @@ export class BatchDownloadManager {
         this.panel = doc.createElement('div');
         this.panel.id = 'markify-batch-panel';
         this.panel.dataset.markifyOwned = 'panel';
-        this.panel.style.cssText = 'position:fixed;bottom:80px;right:20px;z-index:10001;background:#1e1e2e;color:#cdd6f4;border-radius:12px;padding:16px 20px;display:flex;gap:12px;align-items:center;';
+        this.panel.style.cssText = 'position:fixed;bottom:80px;right:20px;z-index:10001;background:#1e1e2e;color:#cdd6f4;border-radius:12px;padding:16px 20px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;box-sizing:border-box;max-width:calc(100vw - 40px);';
         this.selectAll = doc.createElement('input');
         this.selectAll.type = 'checkbox';
         this.selectAll.id = 'markify-select-all';
         this.selectAll.addEventListener('change', () => {
             if (this.running || !this.active()) return;
             this.selected.clear();
-            if (this.selectAll?.checked) for (const id of this.rows.keys()) this.selected.add(id);
+            if (this.selectAll?.checked) for (const id of this.visible()) this.selected.add(id);
             this.updateControls();
         });
         const label = doc.createElement('label');
@@ -252,15 +273,19 @@ export class BatchDownloadManager {
         doc.body.append(this.panel);
         this.updateControls();
     }
+    private visible(): string[] {
+        return [...this.rows].filter(([, owned]) => owned.visible).map(([id]) => id);
+    }
     private updateControls(): void {
         if (this.button) {
             if (!this.running) this.button.textContent = `📥 Download Selected (${this.selected.size})`;
             this.button.disabled = this.running || !this.selected.size || !this.active();
         }
         if (this.selectAll) {
-            this.selectAll.checked = this.rows.size > 0 && this.selected.size === this.rows.size;
-            this.selectAll.indeterminate = this.selected.size > 0 && this.selected.size < this.rows.size;
-            this.selectAll.disabled = this.running || !this.rows.size;
+            const visible = this.visible().length;
+            this.selectAll.checked = visible > 0 && this.selected.size === visible;
+            this.selectAll.indeterminate = this.selected.size > 0 && this.selected.size < visible;
+            this.selectAll.disabled = this.running || !visible;
         }
         for (const [id, owned] of this.rows) {
             owned.checkbox.checked = this.selected.has(id);

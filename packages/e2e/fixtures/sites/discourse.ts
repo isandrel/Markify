@@ -85,7 +85,8 @@ export function discourseSite(spec: DiscourseSpec): FakeSite {
             const offset = Number(url.searchParams.get('offset'));
             return json({ user_actions: actions.slice(offset, offset + Number(url.searchParams.get('limit'))) });
         }
-        const raw = url.pathname.match(/^\/raw\/(\d+)$/);
+        // With a post number, that post alone; the first one opens the first page.
+        const raw = url.pathname.match(/^\/raw\/(\d+)(?:\/1)?$/);
         if (raw) {
             const topic = spec.topics[raw[1]];
             if (!topic) return text('not found', 404);
