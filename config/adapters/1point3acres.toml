@@ -113,6 +113,67 @@ id        = "pid"
 text      = "message_bbcode"
 date      = "dateline"
 
+# Threads the reader does not want on lists. 🙈 on a row hides that thread; the rules below hide
+# threads by what they say and are off until turned on in the settings. `any`: words found anywhere,
+# ignoring case, or a /regular expression/. `none`: words that keep the thread. `look_in`: "title",
+# "row" (all the list shows: board, company, season, region, …) or "post" (also the first post).
+# `pages`: only on lists whose address holds one of these; 198 is the board for referrals.
+[hide.post]
+endpoint    = "https://api.1point3acres.com/api/v3/home-threads/{thread_id}"
+text        = "thread.message_bbcode"
+text_format = "bbcode"
+
+[hide.rules.citizens]
+enabled = false
+name    = "Jobs for citizens or with a security clearance only"
+name_zh = "只要公民或要求安全许可的职位"
+look_in = "post"
+pages   = ["/home/forum/198"]
+any = [
+    '/\b(?:must|only|needs?|requires?|required|requiring|limited to|restricted to)\b(?:U\.S\.|[^.。;；]){0,40}\bcitizen(?:s|ship)?\b/',
+    '/\bcitizen(?:s|ship)?\b[^.。;；]{0,20}\b(?:only|required|needed|must|mandatory)\b/',
+    '/\b(?:security|secret|public trust) clearance\b/',
+    '/\bTS\/SCI\b/',
+    '/\bUSC(?: ?(?:or|\/|和|或) ?GC)? ?only\b/',
+    '/(?:只|仅|必须|需要|要求|限)[^。；;，,]{0,12}(?:公民|citizen)/',
+    '/(?:公民|citizen)[^。；;，,]{0,8}(?:必须|要求|才(?:能|可|行))/',
+]
+none = [
+    '/(?:不|无|没有?)(?:需要?|要求|限|用|必)[^。；;，,]{0,10}(?:公民|身份|citizen)/',
+    '/\bno (?:US )?(?:citizenship|(?:security )?clearance)\b/',
+    '/\b(?:citizen(?:ship)?|clearance)\b[^.。;；]{0,20}\bnot (?:required|needed|necessary)\b/',
+    # A post with many openings of which only some ask for it
+    '/(?:部分|有些|有的|个别|某些)[^。；;]{0,30}(?:公民|citizen|clearance)/',
+    '/\bsome (?:roles|positions|teams|jobs|openings)\b[^.。;；]{0,40}\b(?:citizen|clearance)/',
+]
+
+[hide.rules.no-sponsorship]
+enabled = false
+name    = "Jobs without visa sponsorship"
+name_zh = "不提供签证支持的职位"
+look_in = "post"
+pages   = ["/home/forum/198"]
+any = [
+    '/\b(?:no|not|without|cannot|can.t|unable to|won.t|doesn.t|don.t)\b[^.。;；]{0,30}\bsponsor(?:ship|s|ing)?\b/',
+    '/(?:不|不能|不会|无法|没有|暂不) ?(?:提供|支持|办|给)? ?(?:sponsor|H-?1B|签证|抽签)/',
+    '/(?:green ?card|\bGC\b|绿卡)[^.。;；，,]{0,10}(?:\bonly\b|required|必须)/',
+    '/(?:只|仅|限|必须)[^。；;，,]{0,12}(?:绿卡|green ?card|\bGC\b)/',
+]
+none = [
+    '/\b(?:can|will|do|does|provides?|offers?|with) (?:visa )?sponsor/',
+    '/(?<![不法没])(?:可以?|能|提供|支持) ?(?:sponsor|H-?1B)/',
+    '/(?:部分|有些|有的|个别|某些)[^。；;]{0,30}(?:sponsor|H-?1B|绿卡)/',
+]
+
+[hide.rules.outside-us]
+enabled = false
+name    = "Jobs outside the US"
+name_zh = "不在美国的职位"
+look_in = "row"
+pages   = ["/home/forum/198"]
+any     = ["加拿大", "欧洲", "澳大利亚", "中国大陆", "亚洲地区", "南美地区"] # The regions the board shows
+none    = ["美国", "全球", "湾区", "西雅图", "纽约", '/\bUSA?\b/']
+
 [batch]
 label_selector = "main h1"
 

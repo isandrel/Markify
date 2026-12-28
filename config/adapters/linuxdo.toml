@@ -78,6 +78,10 @@ number    = "post_number"
 text      = "excerpt"
 date      = "created_at"
 
+# The first post alone, for a reader's own rules that look into posts (settings: Hide threads).
+[hide.post]
+endpoint = "{base_url}/raw/{thread_id}/1"
+
 [batch]
 label_selector = "h1"
 

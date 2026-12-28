@@ -37,6 +37,8 @@ import { clearHistory, clearSiteHistory, configureHistoryProfiles, exportHistory
 import { AGENT_API_STORAGE_KEY, createAgentApi, installAgentApi, newAgentToken, normalizeAgentSettings, type AgentHost } from './agent-api';
 import { REPLIES_STORAGE_KEY, refreshReplies, repliesByThread, repliesDue, type RepliesState } from './replies';
 import { ReplyMarks } from './reply-marks';
+import { POSTS_STORAGE_KEY, addMarks, hiddenBy, hiddenThreads, loadMarks, markThread, readPosts, rowText, splitBackup, withMarks, type HideKnowledge, type PostsState } from './hide';
+import { RowHider } from './row-hiding';
 import { WATCH_STORAGE_KEY, isDue, runWatchRound, type WatchState } from './watch';
 import { downloadZip } from 'client-zip';
 
@@ -127,6 +129,7 @@ async function activateRoute(route: ActiveRoute | null): Promise<void> {
             timeout: notifications?.timeouts?.long || 5000,
         }),
         marks: profile.replies?.enabled ? replyMarks(profile.site.id, profile.replies) : undefined,
+        hiding: profile.hide.enabled ? rowHider(profile, () => { void manager.refresh(); }) : undefined,
     });
     if (generation !== routeGeneration) { manager.destroy(); return; }
     activeBatchManager = manager;
@@ -146,6 +149,69 @@ function replyMarks(siteId: string, config: RepliesConfig): ReplyMarks {
         colors: { background: theme.colors.surface, text: theme.colors.text_primary, muted: theme.colors.text_muted, link: theme.colors.text_secondary },
         zIndex: ui.ui.position.z_index + 1, fontFamily: ui.ui.style.font_family,
     });
+}
+
+const loadPosts = async (siteId: string): Promise<PostsState> => ((await GM.getValue(POSTS_STORAGE_KEY, {})) as Record<string, PostsState>)[siteId] ?? { posts: {} };
+const storePosts = async (siteId: string, state: PostsState): Promise<void> => {
+    await GM.setValue(POSTS_STORAGE_KEY, { ...(await GM.getValue(POSTS_STORAGE_KEY, {})) as object, [siteId]: state });
+};
+const listAddress = () => window.location.pathname + window.location.search;
+
+/** The reader's own marks and the threads they answered. */
+async function hideKnowledge(siteId: string): Promise<Omit<HideKnowledge, 'posts'>> {
+    const [marks, { replies }] = await Promise.all([loadMarks(), loadReplies(siteId)]);
+    return { marks: marks[siteId] ?? {}, answered: new Set(replies.map(reply => reply.threadId)) };
+}
+
+/** Waits until the reader looks at this tab again. */
+function untilVisible(signal: AbortSignal): Promise<void> {
+    if (document.visibilityState === 'visible' || signal.aborted) return Promise.resolve();
+    return new Promise(resolve => {
+        const check = () => {
+            if (document.visibilityState !== 'visible' && !signal.aborted) return;
+            document.removeEventListener('visibilitychange', check);
+            signal.removeEventListener('abort', check);
+            resolve();
+        };
+        document.addEventListener('visibilitychange', check);
+        signal.addEventListener('abort', check);
+    });
+}
+
+/** Takes threads the reader does not want off the open list. One tab of the site at a time reads posts for it. */
+function rowHider(profile: AdapterConfig, refresh: () => void): RowHider {
+    const { hide, site: { id: siteId } } = profile;
+    return new RowHider({
+        document, config: hide, address: listAddress(), refresh, fontFamily: ui.ui.style.font_family,
+        load: () => hideKnowledge(siteId),
+        posts: async () => (await loadPosts(siteId)).posts,
+        mark: (id, title, hidden) => markThread(siteId, id, title, hidden),
+        read: (ids, signal, onRead) => navigator.locks.request(`${POSTS_STORAGE_KEY}:${siteId}`, { signal }, () => readPosts(ids, profile, {
+            fetcher: createProfileFetcher(profile), load: () => loadPosts(siteId), store: state => storePosts(siteId, state), now: Date.now,
+            delay: async abort => { await pause(hide.post!.delay, abort); await untilVisible(abort); },
+        }, signal, onRead)).catch(error => { if (!signal.aborted) console.error('[Markify] Reading posts for the hide rules failed', error); }),
+    });
+}
+
+/** From the menu on a thread's own page: hides it on lists, or shows it again. */
+async function toggleHidden(): Promise<void> {
+    const route = routeFor(window.location.href);
+    const profile = route ? getProfiles()[route.profileId] : undefined;
+    const say = (text: string) => GM.notification({ text, title: pkg.package.strings.app_title, timeout: notifications.timeouts.medium });
+    if (route?.kind !== 'thread' || !route.id || !profile) { say(formatMessage(notifications.messages.not_a_thread, { icon: currentProfile()?.hide.icon })); return; }
+    const title = (await getPageMetadata(window.location.href)).metadata.title;
+    const hidden = !(await loadMarks())[profile.site.id]?.[route.id]?.hidden;
+    await markThread(profile.site.id, route.id, title, hidden);
+    say(formatMessage(hidden ? notifications.messages.thread_hidden : notifications.messages.thread_shown, { title }));
+}
+
+/** Settings and the threads hidden by hand, as one backup. */
+const exportSettings = async (overrides: object): Promise<string> => JSON.stringify(withMarks(overrides, await loadMarks()), null, 2);
+/** Replaces the settings; hidden threads are added to those already here. */
+async function importSettings(value: unknown): Promise<void> {
+    const { overrides, marks } = splitBackup(value);
+    await saveOverrides(overrides);
+    await addMarks(marks);
 }
 
 /** Reads the reader's own replies when that is due, in one tab of the site at a time. Returns whether they were read. */
@@ -559,8 +625,15 @@ const agentHost: AgentHost = {
         if (!profile || classifyRoute(window.location.href, profile)?.kind !== 'listing') return null;
         const rows = new ProfileBatchCapability(profile, async () => null, { document, url: () => window.location.href }).extractRows();
         const done = new Set((await getDownloadHistory()).filter(record => record.site === profile.site.id).map(record => record.id));
-        const answered = repliesByThread((await loadReplies(profile.site.id)).replies);
-        return rows.map(row => ({ id: row.id, title: row.title, url: row.url, downloaded: done.has(row.id), ...(profile.replies?.enabled ? { replied: answered.has(row.id) } : {}) }));
+        const known = { ...await hideKnowledge(profile.site.id), posts: (await loadPosts(profile.site.id)).posts };
+        return rows.map(row => {
+            const hidden = profile.hide.enabled ? hiddenBy({ id: row.id, title: row.title, row: rowText(row.element) }, known, profile.hide, listAddress()) : undefined;
+            return {
+                id: row.id, title: row.title, url: row.url, downloaded: done.has(row.id),
+                ...(profile.replies?.enabled ? { replied: known.answered.has(row.id) } : {}),
+                ...(hidden ? { hidden: hidden.by === 'reader' ? { by: hidden.by } : { by: hidden.by, rule: hidden.name, text: hidden.text } } : {}),
+            };
+        });
     },
     async replies() {
         const profile = currentProfile();
@@ -740,6 +813,12 @@ function openSettings(): Promise<void> {
         currentSiteId: builtIn.find(profile => profile.site.origins.includes(window.location.origin))?.site.id,
         loadOverrides,
         saveOverrides,
+        exportSettings,
+        importSettings,
+        hidden: async siteId => hiddenThreads(await loadMarks(), siteId),
+        hiddenListMax: ui.ui.hidden.list_max,
+        showAgain: thread => markThread(thread.site, thread.id, thread.title, false),
+        threadUrl: (siteId, id) => threadUrl(compiledConfig.adapters[siteId], id),
         agentEnabled: async siteId => !!(await agentHost.token(siteId)),
         agentCopyToken: siteId => agentApiMenu('token', getProfiles()[siteId] ?? compiledConfig.adapters[siteId]),
         agentRevoke: siteId => agentApiMenu('disable', getProfiles()[siteId] ?? compiledConfig.adapters[siteId]),
@@ -817,7 +896,7 @@ function openSettings(): Promise<void> {
     });
 
     GM.registerMenuCommand('📤 Export Configuration', async () => {
-        await GM.setClipboard(JSON.stringify(await loadOverrides(), null, 2), 'text');
+        await GM.setClipboard(await exportSettings(await loadOverrides()), 'text');
         GM.notification({ text: 'Settings copied to the clipboard. The download history is not included: export it on the Download History page.', title: 'Markify', timeout: 4000 });
     });
 
@@ -825,7 +904,7 @@ function openSettings(): Promise<void> {
         const value = prompt('Paste exported Markify configuration JSON:');
         if (!value) return;
         try {
-            await saveOverrides(parseSettingsBackup(value));
+            await importSettings(parseSettingsBackup(value));
             GM.notification({ text: 'Configuration saved. Reloading the page.', title: 'Markify', timeout: 2000 });
             window.location.reload();
         } catch (error) {
@@ -845,6 +924,7 @@ function openSettings(): Promise<void> {
     GM.registerMenuCommand('🤖 AI Console API: turn off and revoke token (this site)', () => agentApiMenu('disable'));
     const agentSite = currentProfile();
     if (agentSite && await agentHost.token(agentSite.site.id)) installAgentApiOnce();
+    if (agentSite?.hide.enabled) GM.registerMenuCommand(pkg.package.menu.hide_thread, () => toggleHidden().catch(error => console.error('[Markify] Hiding the thread failed', error)));
     if (agentSite?.watch) GM.registerMenuCommand(agentSite.watch.enabled ? pkg.package.menu.watch_off : pkg.package.menu.watch_on, () => toggleWatch(agentSite));
 
     // Create download button

@@ -7,7 +7,7 @@ import type { AdapterConfig } from '../config';
 import { interpolate } from '../config';
 import { ConversionError } from '../errors';
 import type { ApiConversionContext, HttpFetcher } from '../types';
-import { plainText } from '../utils/html';
+import { readableText } from '../utils/readable';
 import { isBlank, isRecord, pacedFetcher, parseJson, readPath, request, requestOptions, requireOk, type JsonRecord } from './protocol';
 
 export type RepliesConfig = NonNullable<AdapterConfig['replies']>;
@@ -37,15 +37,8 @@ function isoDate(value: unknown): string | undefined {
     return Number.isFinite(time) ? new Date(time).toISOString() : undefined;
 }
 
-/** Forum code as a reader sees it, without what was quoted from others and without pictures and files. */
-function bbcodeText(value: string, tags: readonly string[]): string {
-    const names = tags.map(tag => tag.replace(/[^\w]/g, '\\$&')).join('|');
-    return value.replace(/\[(quote|img|attach|attachimg)\b[^\]]*\][\s\S]*?\[\/\1\]/gi, ' ').replace(new RegExp(`\\[/?(?:${names})(?:=[^\\]]*)?\\]`, 'gi'), '');
-}
-
 function excerpt(value: unknown, config: RepliesConfig, tags: readonly string[]): string {
-    const raw = typeof value !== 'string' ? '' : config.text_format === 'html' ? plainText(value) : config.text_format === 'bbcode' ? bbcodeText(value, tags) : value;
-    const text = raw.replace(/\s+/g, ' ').trim();
+    const text = readableText(value, config.text_format, tags, { quotes: false });
     const characters = [...text];
     return characters.length > config.excerpt_length ? `${characters.slice(0, config.excerpt_length).join('').trimEnd()}…` : text;
 }

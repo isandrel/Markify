@@ -11,6 +11,7 @@ Convert web pages to Obsidian-formatted Markdown with YAML frontmatter using a T
 - ⚙️ **Settings page** - Per-site or all-site file names, timeout, templates, on/off, AI console token, settings backup (Tampermonkey menu → Settings)
 - 📜 **Download history with update checks** - Each download keeps the thread's reply count and last activity. Thread pages, listings and the history page mark a downloaded thread as soon as it is saved (✓), and one that changed since (✓↻); check, re-download or remove them. Back the history up to a file and import it in another browser or on another computer (Tampermonkey menu → Download History). This backup is separate from the settings backup
 - 💬 **Threads you replied to** - Lists mark the threads you answered, opened here before or not; hover or tap the mark to read your replies ([details](#threads-you-replied-to))
+- 🙈 **Hide threads** - Take threads you don't want off every list, by hand or by rules you can change ([details](#hide-threads))
 - 🔧 **Modular Config** - Organized TOML files in `config/` directory
 - 🤖 **AI Console API** - Opt-in, token-gated `window.markify` so an AI agent driving your logged-in browser can export threads
 
@@ -85,6 +86,34 @@ On 1Point3Acres, US Card Forum, LINUX DO and Reddit, every list Markify puts che
 
 Changing the pages or characters reads your replies again.
 
+### Hide threads
+
+On every list Markify puts checkboxes on, a thread can be taken away for good.
+
+- **By hand**: click 🙈 beside a thread's checkbox. On the thread's own page, use **🙈 Hide this thread on lists, or show it again** in the Tampermonkey menu.
+- **By rules**: **⚙️ Settings → Hide threads → Rules**. A rule has a name, words to hide by, words that keep a thread after all, where to look, and the lists it is for. Words go one per line and are found anywhere, in capitals or not; `/…/` is a regular expression. Rules can be made for all sites or for one.
+- **Nothing disappears unseen**: the panel at the bottom right counts what is hidden (`🙈 3 hidden`). Click there to see those threads in their place, each with the reason: hidden by you, or by which rule and the words it met. **Show again** or **Always show this one** brings a thread back, and no rule hides it after that.
+- **Threads you replied to** are never hidden by a rule, only by hand.
+
+1Point3Acres comes with three rules for its referral board (`/home/forum/198`). They are off until you turn them on, and you can change their words:
+
+| Rule | Looks in |
+| --- | --- |
+| Jobs for citizens or with a security clearance only | the list and the first post |
+| Jobs without visa sponsorship | the list and the first post |
+| Jobs outside the US | the region the list shows |
+
+**What a rule costs.** The title and everything else a list shows cost no request. A rule that also looks into the first post needs one request per thread, on 1Point3Acres, US Card Forum and LINUX DO; elsewhere it sees only the list. Posts are read one at a time with a pause of 1.5 to 3 seconds, while you look at the list, so such a thread goes away a little later. Each post is read once and kept for 30 days on this device (up to 4,000 characters). A rate limit or human check ends the reading. Rules go by words, not by meaning, so look at the hidden ones now and then.
+
+| Setting | Default | Range |
+| --- | --- | --- |
+| Hide button and rules (off shows everything again and keeps your marks) | on | |
+| Button: an emoji or a few letters | 🙈 | up to 8 characters |
+| Posts read per visit to a list | 30 | 0 (never) to 100 |
+| Wait after a rate limit or human check | 120 minutes | 5 to 1440 |
+
+What you hid by hand is listed in the same place in the settings, and is part of the settings backup; importing a backup adds to what is already hidden.
+
 ## For AI agents: `window.markify`
 
 Sites like 1Point3Acres hide content behind login and bot protection, which a local AI tool can't get past. An agent that drives **your own browser** can. Tools that do this include Chrome DevTools MCP (`evaluate_script`), Claude in Chrome, and Playwright attached to your profile. Markify then gives the agent Markdown directly, so it doesn't have to scrape the page.
@@ -99,7 +128,7 @@ const m = await markify.connect('mfy_…');   // markify.help() lists the comman
 await m.status();                            // site, page kind, thread id
 await m.export();                            // the open thread → { ok, markdown, title, filename, metadata }
 await m.export(1184303);                     // another thread on this site, by id or URL
-const { items } = await m.list();            // rows of the open listing page, with `downloaded` and `replied`
+const { items } = await m.list();            // rows of the open listing page, with `downloaded`, `replied` and, for threads you hid, `hidden`
 await m.exportMany(items.slice(0, 50).map(i => i.id), { zip: true, markdown: false });
 await m.history();
 await m.replies();                           // your own replies on this site, as last read for the 💬 marks
@@ -186,7 +215,7 @@ config/
 
 Site profiles are the extension point. A profile declares a stable site ID, activation origins, routes, ordered DOM layout variants, API engine, field mappings, timing limits, and filename templates. The shared lifecycle, batch manager, transport, and history services do not contain site selectors or hostnames. Run `bun run validate` after changing a profile; invalid routes, selectors, endpoints, aliases, and placeholders fail before a userscript is built.
 
-The userscript menu includes configuration export/import and reset for the current site. Imported overrides are schema-validated and applied on the next page load; in-flight jobs keep their immutable configuration snapshot. The settings backup holds settings only; the download history has its own backup file, on the Download History page. Each import refuses the other's file.
+The userscript menu includes configuration export/import and reset for the current site. Imported overrides are schema-validated and applied on the next page load; in-flight jobs keep their immutable configuration snapshot. The settings backup holds the settings and the threads you hid; the download history has its own backup file, on the Download History page. Each import refuses the other's file.
 
 ### Templates
 

@@ -16,6 +16,7 @@ app_title_stats = "Markify Stats"
 # Menu commands
 [package.menu]
 clear_history = "🗑️ Clear History"
+hide_thread   = "🙈 Hide this thread on lists, or show it again"
 history       = "📜 Download History"
 reset_stats   = "🔄 Reset Stats"
 settings      = "⚙️ Settings"

@@ -5,6 +5,7 @@
 import { parse as parseYaml } from 'yaml';
 import { test, expect } from './harness';
 import { discourseReplies, discourseRows, type DiscourseSpec } from '../fixtures';
+import { hideSuite } from './hide-suite';
 import { repliesSuite } from './replies-suite';
 import { today } from './time';
 
@@ -184,6 +185,11 @@ export function discourseSuite({ id, spec, tags }: DiscourseSite): void {
     });
 
     const [several, once] = spec.latest;
+    hideSuite({
+        id, listing: `${origin}/latest`, threads: [...spec.latest].reverse().map(topic => ({ id: topic, title: spec.topics[topic].title, url: `${origin}/t/x/${topic}` })),
+        // The line after "name | time | #1".
+        post: { thread: several, words: spec.topics[several].pages[0].split('\n').filter(Boolean)[1], request: `${origin}/raw/` },
+    });
     repliesSuite({
         id, listing: `${origin}/latest`, single: once, none: spec.latest[2],
         several: { thread: several, replies: discourseReplies(spec).filter(reply => reply.topic === several).map(reply => ({ text: reply.text, url: `${origin}/t/${several}/${reply.number}` })) },

@@ -72,6 +72,12 @@ export const p3aThreads: Record<string, P3AThread> = {
     '1024': { subject: 'Too many requests', author: 'tom', bbcode: 'x', replies: 0, status: 429 },
     // Without a login or enough points the site shows a notice in place of the salary.
     '1025': { subject: 'Hidden numbers', author: 'uma', bbcode: 'Offer details.\nBase 200k.', replies: 0 },
+    // The referral board: who a job is for stands in the title, in the post, or only in the region the list shows.
+    '1031': { subject: 'Acme 后端招聘', author: 'vera', bbcode: 'Backend team.\nMust be a [b]US citizen[/b].', replies: 0 },
+    '1032': { subject: '分布式存储 SDE 直推', author: 'walt', bbcode: '可以 sponsor H1B', replies: 0 },
+    '1033': { subject: 'Globex 长期内推', author: 'xena', bbcode: 'Toronto office.', replies: 0 },
+    '1034': { subject: 'US citizens only: satellite startup', author: 'yuri', bbcode: 'Hiring.', replies: 0 },
+    '1035': { subject: 'Initech 内推', author: 'zoe', bbcode: 'x', replies: 0, status: 403 },
     '10011': { subject: 'Substring id collision', author: 'rob', bbcode: 'Not 1001.', replies: 0 },
 };
 
@@ -169,6 +175,7 @@ function forum(url: URL, id: string): FakeResponse {
             + `<div data-sentry-component="HomeThreadItem"><a href="/home/pins/1010"><h3>${p3aThreads['1010'].subject}</h3></a></div></main>`);
     }
     if (id === '146') return shell('海外面经 | 一亩三分地', `<main><main><h1>海外面经</h1><div class="rounded-lg">${currentBoard(['1001', '1002', '1007'])}</div></main></main>`);
+    if (id === '198') return shell('海外职位内推 | 一亩三分地', `<main><main><h1>海外职位内推</h1><div class="rounded-lg">${currentBoard(referralIds, referralDetails)}</div></main></main>`);
     const ids = (url.searchParams.get('ids') ?? '1001,1002,1003').split(',');
     return shell(`Board ${id} | 一亩三分地`, `<main><h1>Board ${id}</h1><section id="feed">${p3aRows(ids)}</section></main>`);
 }
@@ -181,9 +188,15 @@ function favorites(): FakeResponse {
         + `<div role="tabpanel" data-state="inactive">${row('1450')}</div></main></main>`);
 }
 
+/** The board for referrals: under each title stand the kind of post, company, season, kind of job and region. */
+export const referralIds = ['1031', '1032', '1033', '1034', '1035', '1002'];
+const referralRegions: Record<string, string> = { '1031': 'BayArea湾区', '1032': '大西雅图地区', '1033': '加拿大' };
+const referralDetails = (id: string) => ['我司要招人', '2027(1-3月)', '全职', '码农类General', ...(referralRegions[id] ? [referralRegions[id]] : []), p3aThread(id)!.author]
+    .map(text => `<span>${text}</span>`).join('');
+
 /** A board as of December 2026: no component attributes, the title anchor's overlay covers the row. */
-function currentBoard(ids: string[]): string {
-    return ids.map(id => `<div class="relative border-b"><div><div><a class="title" href="/home/thread/${id}"><h3 title="${p3aThread(id)!.subject}">${p3aThread(id)!.subject.slice(0, 8)}…</h3></a></div></div><time title="2026-12-23 14:00">刚刚</time></div>`).join('');
+function currentBoard(ids: string[], details: (id: string) => string = () => ''): string {
+    return ids.map(id => `<div class="relative border-b"><div><div><a class="title" href="/home/thread/${id}"><h3 title="${p3aThread(id)!.subject}">${p3aThread(id)!.subject.slice(0, 8)}…</h3></a></div><div>${details(id)}</div></div><time title="2026-12-23 14:00">刚刚</time></div>`).join('');
 }
 
 /** Tag pages hydrate late: the feed is empty and busy, rows arrive after 600 ms. */

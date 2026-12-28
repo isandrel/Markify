@@ -21,6 +21,11 @@ conversion_failed = "Failed to convert page: {reason}"
 download_failed   = "Failed to create ZIP: {error}"
 no_files          = "No files were successfully downloaded"
 
+# Hiding threads on lists
+thread_hidden = "Hidden on lists: {title}"
+thread_shown  = "Shown on lists again: {title}"
+not_a_thread  = "Open a thread first, or use {icon} on its row in a list."
+
 # Watch mode
 watch_on      = "Watch is on for {site}. Keep a tab of it open; it looks every {minutes} minutes."
 watch_off     = "Watch is off for {site}."

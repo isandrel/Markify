@@ -53,8 +53,12 @@ function sameToken(given: string, expected: string): boolean {
     return diff === 0;
 }
 
-/** `replied` is absent where Markify does not read the user's own replies. */
-export interface AgentItem { id: string; title: string; url: string; downloaded: boolean; replied?: boolean }
+/** `replied` is absent where Markify does not read the user's own replies, `hidden` where the thread is on the list. */
+export interface AgentItem {
+    id: string; title: string; url: string; downloaded: boolean; replied?: boolean;
+    /** Taken off the list by the user, or by one of their rules with the words it met. */
+    hidden?: { by: 'reader' } | { by: 'rule'; rule: string; text: string };
+}
 export interface ExportOutcome {
     markdown: string;
     filename: string;
@@ -210,7 +214,7 @@ export function createAgentApi(host: AgentHost) {
         },
         {
             name: 'list',
-            description: 'Threads shown on the current listing page (feed, category, tag, search, latest), with whether each was downloaded before and, where Markify reads them, whether the user has replied in it.',
+            description: 'Threads shown on the current listing page (feed, category, tag, search, latest), with whether each was downloaded before and, where Markify reads them, whether the user has replied in it. Threads the user hid, by hand or by a rule, are included with `hidden` saying why; leave them out unless asked for them.',
             input: { type: 'object', properties: {}, additionalProperties: false },
             async run() {
                 const profile = site();

@@ -56,9 +56,6 @@ export class ReplyMarks implements RowMarks {
         mark.textContent = replies.length > 1 ? `${this.options.config.icon}${replies.length}` : this.options.config.icon;
         mark.setAttribute('aria-label', L.title(replies.length));
         if (existing) return;
-        // Under the checkbox, whatever else stands beside it.
-        wrapper.style.display = 'grid';
-        wrapper.style.gridTemplateColumns = 'min-content 1fr';
         wrapper.appendChild(mark);
     }
 
@@ -73,7 +70,7 @@ export class ReplyMarks implements RowMarks {
         mark.className = MARK;
         mark.setAttribute('aria-haspopup', 'dialog');
         mark.setAttribute('aria-expanded', 'false');
-        mark.style.cssText = `grid-column:1/-1;justify-self:start;appearance:none;background:none;border:0;border-radius:4px;box-shadow:none;margin:0;padding:2px 0;min-width:24px;min-height:24px;color:inherit;font:600 12px/1.2 ${this.options.fontFamily};text-align:left;white-space:nowrap;cursor:pointer;`;
+        mark.style.cssText = `grid-area:var(--markify-replied, 2/1/auto/-1);justify-self:start;appearance:none;background:none;border:0;border-radius:4px;box-shadow:none;margin:0;padding:2px 0;min-width:24px;min-height:24px;color:inherit;font:600 12px/1.2 ${this.options.fontFamily};text-align:left;white-space:nowrap;cursor:pointer;`;
         mark.addEventListener('pointerenter', event => { if (event.pointerType !== 'touch') this.later(() => this.open(mark, threadId), this.options.look.open_delay_ms); });
         mark.addEventListener('pointerleave', event => { if (event.pointerType !== 'touch') this.leave(); });
         mark.addEventListener('focus', () => { if (!this.returning && mark.matches(':focus-visible')) this.open(mark, threadId); });

@@ -51,6 +51,9 @@ interface NotificationConfig {
         batch_complete: string;
         stats_summary: string;
         clear_history_confirm: string;
+        thread_hidden: string;
+        thread_shown: string;
+        not_a_thread: string;
         watch_on: string;
         watch_off: string;
         watch_saved: string;
@@ -100,6 +103,7 @@ interface UIConfig {
             z_index: number;
         };
         replies: import('./reply-marks').ReplyLook;
+        hidden: { list_max: number };
         style: {
             padding: string;
             border_radius: string;
@@ -163,6 +167,7 @@ interface PackageConfig {
             settings: string;
             stats: string;
             history: string;
+            hide_thread: string;
             clear_history: string;
             reset_stats: string;
             watch_on: string;
