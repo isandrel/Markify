@@ -98,6 +98,7 @@ test.describe('rules on a board', () => {
         await text.fill('title contains "drum" and (');
         await expect(error).toContainText('A bracket is not closed (at character 28)');
         await expect(rule.locator('[data-part="form"]')).toHaveAttribute('inert', '');
+        await page.screenshot({ path: '/tmp/shots/error.jpg', type: 'jpeg', quality: 70 });
         await info.attach('rule-error', { body: await page.screenshot(), contentType: 'image/png' });
         await settings(page, '[data-action="save"]').click();
         await expect(settings(page, 'footer .error')).toContainText('Drums: A bracket is not closed');
@@ -242,6 +243,7 @@ for (const [name, viewport] of Object.entries({ phone: { width: 390, height: 844
                 expect(box.x + box.width).toBeLessThanOrEqual(card.x + card.width);
             }
             const picture = await rule.screenshot();
+            await rule.screenshot({ path: `/tmp/shots/editor-${name}.jpg`, type: 'jpeg', quality: 70 });
             await info.attach(`rule-editor-${name}`, { body: picture, contentType: 'image/png' });
         });
     });
@@ -267,6 +269,7 @@ test.describe('in Chinese', () => {
         await expect(rule.locator('[data-part="error"]')).toBeEmpty();
         await expect(rule.locator('[data-part="preview"] summary')).toHaveText(`当前列表的 ${musicIds.length} 个帖子里会隐藏 1 个`);
         await rule.scrollIntoViewIfNeeded();
+        await page.screenshot({ path: '/tmp/shots/zh.jpg', type: 'jpeg', quality: 70 });
         await info.attach('rule-builder-zh', { body: await page.screenshot(), contentType: 'image/png' });
     });
 });
