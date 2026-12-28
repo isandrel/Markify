@@ -235,14 +235,15 @@ for (const [name, viewport] of Object.entries({ phone: { width: 390, height: 844
             await rule.locator('[data-part="preview"] summary').click();
             await rule.scrollIntoViewIfNeeded();
             const card = (await rule.boundingBox())!;
+            const found = rule.locator('[data-part="preview"] li').first();
+            await expect(found).toHaveCSS('align-items', 'flex-start');
             for (const part of await rule.locator('select, textarea, button, input, .group').all()) {
                 if (!await part.isVisible()) continue;
                 const box = (await part.boundingBox())!;
                 expect(box.x).toBeGreaterThanOrEqual(card.x);
                 expect(box.x + box.width).toBeLessThanOrEqual(card.x + card.width);
             }
-            const picture = await rule.screenshot();
-            await info.attach(`rule-editor-${name}`, { body: picture, contentType: 'image/png' });
+            await info.attach(`rule-editor-${name}`, { body: await page.screenshot(), contentType: 'image/png' });
         });
     });
 }

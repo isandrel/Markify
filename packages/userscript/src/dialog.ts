@@ -76,7 +76,7 @@ button.small { padding: 5px 10px; font-size: 12px; }
 .rule .error:empty { display: none; }
 .rule code { overflow-wrap: anywhere; }
 .found { margin-top: 4px; font-size: 13px; }
-.found li { flex-direction: column; align-items: flex-start; gap: 2px; }
+.found .threads li { flex-direction: column; align-items: flex-start; gap: 2px; }
 .found small { color: #a1a1aa; overflow-wrap: anywhere; }
 .threads { margin: 8px 0 0; padding: 0; list-style: none; max-height: 260px; overflow-y: auto; }
 .threads li { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #27272a; }
