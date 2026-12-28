@@ -66,7 +66,7 @@ jobs:
           git push origin main
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v3.1.0
+        uses: softprops/action-gh-release@v3.1.1
         with:
           tag_name: ${{ steps.version.outputs.TAG }}
           # The validated commit, not the dist update pushed to main above.
