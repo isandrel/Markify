@@ -95,6 +95,11 @@ exclude_selectors = ["aside"]
 # Last activity (epoch ms): downloaded topics with later activity are marked as updated.
 activity_selector  = ".activity .relative-date, .age .relative-date"
 activity_attribute = "data-time"
+# What a hide rule can look at
+[batch.layouts.fields]
+author  = { selector = ".posters a[data-user-card]", attribute = "data-user-card" }
+board   = { selector = ".badge-category__name" }
+replies = { selector = ".posts-map .number" }
 
 [[batch.layouts]]
 name = "search-results"

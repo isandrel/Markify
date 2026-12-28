@@ -7,7 +7,7 @@ import { rulesNeedPosts } from '@markify/core';
 import type { AdapterConfig } from '@markify/core';
 import type { BatchRow, RowHiding } from './batch/BatchDownloadManager';
 import { t } from './dialog';
-import { hiddenBy, rowText, type Hidden, type HideKnowledge, type PostsState } from './hide';
+import { decide, type HideDecision, type Hidden, type HideKnowledge, type PostsState } from './hide';
 
 export interface RowHiderOptions {
     document: Document;
@@ -32,7 +32,8 @@ const L = {
     hide: (title: string) => t(`Hide ${title}`, `不再显示：${title}`),
     hideHint: t('Hide this thread on lists', '以后在列表里不显示这个帖子'),
     byReader: t('You hid this', '你隐藏的'),
-    byRule: (name: string, text: string) => t(`Hidden by the rule “${name}”: ${text}`, `被规则“${name}”隐藏：${text}`),
+    /** Without a text the rule met something that is not there. */
+    byRule: (name: string, text: string) => t(`Hidden by the rule “${name}”`, `被规则“${name}”隐藏`) + (text ? t(`: ${text}`, `：${text}`) : ''),
     showAgain: t('Show again', '恢复显示'),
     alwaysShow: t('Always show this one', '这个帖子一直显示'),
     count: (count: number) => t(`${count} hidden`, `已隐藏 ${count}`),
@@ -44,7 +45,7 @@ const L = {
 export class RowHider implements RowHiding {
     readonly control: HTMLButtonElement;
     private posts: HideKnowledge['posts'] | undefined;
-    private readonly decided = new Map<string, Hidden | undefined>();
+    private readonly decided = new Map<string, HideDecision>();
     private readonly shown = new Map<HTMLElement, string>();
     private reveal = false;
     private readonly abort = new AbortController();
@@ -69,9 +70,9 @@ export class RowHider implements RowHiding {
         if (looks) this.posts ??= await this.options.posts();
         const posts = this.posts ?? {};
         this.decided.clear();
-        for (const row of rows) this.decided.set(row.id, hiddenBy({ id: row.id, title: row.title, row: rowText(row.element) }, { marks, answered, posts }, config, address));
+        for (const row of rows) this.decided.set(row.id, decide(row, { marks, answered, posts }, config, address));
         if (!looks) return;
-        const open = rows.map(row => row.id).filter(id => !this.decided.get(id) && !marks[id] && !answered.has(id) && !posts[id] && !this.asked.has(id));
+        const open = rows.map(row => row.id).filter(id => this.decided.get(id)?.needsPost && !this.asked.has(id));
         // A visit to a list reads a limited number, however many rows are loaded while scrolling.
         const next = open.slice(0, Math.max(0, config.max_reads - this.asked.size));
         if (next.length && !this.reading) void this.read(next);
@@ -95,7 +96,7 @@ export class RowHider implements RowHiding {
     }
 
     place(row: BatchRow, host: HTMLElement, wrapper: HTMLElement): boolean {
-        const hidden = this.decided.get(row.id);
+        const hidden = this.decided.get(row.id)?.hidden;
         const visible = !hidden || this.reveal;
         this.placeButton(row, wrapper, !hidden);
         this.placeNote(row, host, visible ? hidden : undefined);
@@ -114,7 +115,7 @@ export class RowHider implements RowHiding {
     }
 
     update(): boolean {
-        const count = [...this.decided.values()].filter(Boolean).length;
+        const count = [...this.decided.values()].filter(({ hidden }) => hidden).length;
         const parts = [...(count ? [L.count(count)] : []), ...(this.waiting.size ? [L.reading(this.waiting.size)] : [])];
         this.control.textContent = `${this.options.config.icon} ${parts.join(' · ')}`;
         this.control.disabled = !count;
@@ -149,7 +150,7 @@ export class RowHider implements RowHiding {
     private placeNote(row: BatchRow, host: HTMLElement, hidden: Hidden | undefined): void {
         const existing = [...host.children].find((child): child is HTMLElement => child.classList.contains(NOTE));
         if (!hidden) { existing?.remove(); return; }
-        const reason = hidden.by === 'reader' ? L.byReader : L.byRule(t(hidden.name, hidden.name_zh ?? hidden.name), hidden.text);
+        const reason = hidden.by === 'reader' ? L.byReader : L.byRule(hidden.name, hidden.text);
         if (existing?.firstChild?.textContent === reason) return;
         existing?.remove();
         const { document, fontFamily } = this.options;

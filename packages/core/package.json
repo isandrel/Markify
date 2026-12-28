@@ -23,6 +23,8 @@
     "@bbob/html": "^4.5.0",
     "@bbob/preset-html5": "^4.5.0",
     "@iarna/toml": "^2.2.5",
+    "@jsep-plugin/regex": "^1.1.0",
+    "jsep": "^1.6.0",
     "turndown": "^7.2.5",
     "zod": "^4"
   },

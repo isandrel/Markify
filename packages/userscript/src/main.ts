@@ -37,8 +37,9 @@ import { clearHistory, clearSiteHistory, configureHistoryProfiles, exportHistory
 import { AGENT_API_STORAGE_KEY, createAgentApi, installAgentApi, newAgentToken, normalizeAgentSettings, type AgentHost } from './agent-api';
 import { REPLIES_STORAGE_KEY, refreshReplies, repliesByThread, repliesDue, type RepliesState } from './replies';
 import { ReplyMarks } from './reply-marks';
-import { POSTS_STORAGE_KEY, addMarks, hiddenBy, hiddenThreads, loadMarks, markThread, readPosts, rowText, splitBackup, withMarks, type HideKnowledge, type PostsState } from './hide';
+import { POSTS_STORAGE_KEY, addMarks, decide, hiddenThreads, loadMarks, markThread, readPosts, splitBackup, threadFacts, withMarks, type HideKnowledge, type PostsState } from './hide';
 import { RowHider } from './row-hiding';
+import type { OpenList } from './rule-editor';
 import { WATCH_STORAGE_KEY, isDue, runWatchRound, type WatchState } from './watch';
 import { downloadZip } from 'client-zip';
 
@@ -161,6 +162,19 @@ const listAddress = () => window.location.pathname + window.location.search;
 async function hideKnowledge(siteId: string): Promise<Omit<HideKnowledge, 'posts'>> {
     const [marks, { replies }] = await Promise.all([loadMarks(), loadReplies(siteId)]);
     return { marks: marks[siteId] ?? {}, answered: new Set(replies.map(reply => reply.threadId)) };
+}
+
+const allHideKnowledge = async (siteId: string): Promise<HideKnowledge> => ({ ...await hideKnowledge(siteId), posts: (await loadPosts(siteId)).posts });
+/** The threads of the open list, without touching it. */
+const openRows = (profile: AdapterConfig) => new ProfileBatchCapability(profile, async () => null, { document, url: () => window.location.href }).extractRows();
+
+/** The open list as the settings page needs it to try rules on. */
+async function openList(): Promise<OpenList | undefined> {
+    const profile = currentProfile();
+    if (!profile || classifyRoute(window.location.href, profile)?.kind !== 'listing') return undefined;
+    const { marks, answered, posts } = await allHideKnowledge(profile.site.id);
+    const rows = openRows(profile).map(row => ({ title: row.title, facts: threadFacts(row, posts), kept: answered.has(row.id) || marks[row.id]?.hidden === false }));
+    return rows.length ? { address: listAddress(), rows } : undefined;
 }
 
 /** Waits until the reader looks at this tab again. */
@@ -623,11 +637,11 @@ const agentHost: AgentHost = {
     async listRows() {
         const profile = currentProfile();
         if (!profile || classifyRoute(window.location.href, profile)?.kind !== 'listing') return null;
-        const rows = new ProfileBatchCapability(profile, async () => null, { document, url: () => window.location.href }).extractRows();
+        const rows = openRows(profile);
         const done = new Set((await getDownloadHistory()).filter(record => record.site === profile.site.id).map(record => record.id));
-        const known = { ...await hideKnowledge(profile.site.id), posts: (await loadPosts(profile.site.id)).posts };
+        const known = await allHideKnowledge(profile.site.id);
         return rows.map(row => {
-            const hidden = profile.hide.enabled ? hiddenBy({ id: row.id, title: row.title, row: rowText(row.element) }, known, profile.hide, listAddress()) : undefined;
+            const hidden = profile.hide.enabled ? decide(row, known, profile.hide, listAddress()).hidden : undefined;
             return {
                 id: row.id, title: row.title, url: row.url, downloaded: done.has(row.id),
                 ...(profile.replies?.enabled ? { replied: known.answered.has(row.id) } : {}),
@@ -817,6 +831,7 @@ function openSettings(): Promise<void> {
         importSettings,
         hidden: async siteId => hiddenThreads(await loadMarks(), siteId),
         hiddenListMax: ui.ui.hidden.list_max,
+        openList,
         showAgain: thread => markThread(thread.site, thread.id, thread.title, false),
         threadUrl: (siteId, id) => threadUrl(compiledConfig.adapters[siteId], id),
         agentEnabled: async siteId => !!(await agentHost.token(siteId)),

@@ -68,6 +68,11 @@ link_selector = "a.xst"
 activity_selector  = "td.by:last-of-type em span[title], td.by:last-of-type em a"
 activity_attribute = "title"
 
+# What a hide rule can look at
+[batch.layouts.fields]
+author  = { selector = "td.by cite" }
+replies = { selector = "td.num a" }
+
 [api]
 html_endpoint = "https://bbs.kafan.cn/thread-{thread_id}-{page}-1.html"
 max_pages     = 50

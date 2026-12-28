@@ -24,6 +24,8 @@ export const hideButton = (page: Page, thread: string) => row(page, thread).loca
 export const toggle = (page: Page) => page.locator('#markify-hidden-toggle');
 /** The reason under a hidden row, once the hidden rows are shown. */
 export const note = (page: Page, thread: string) => page.locator(`:has(> .markify-checkbox-wrapper [data-item-id="${thread}"]) > .markify-hidden-note`);
+/** Words as a rule's text holds them. */
+export const quoted = (words: string) => `"${words.replace(/[\\"]/g, '\\$&')}"`;
 export const setRules = (markify: MarkifyBrowser, site: string, rules: object, others: { hide?: object; replies?: object } = {}) =>
     markify.store.set(OVERRIDES, { schema_version: 1, global: {}, sites: { [site]: { ...others, hide: { ...others.hide, rules } } } });
 
@@ -95,7 +97,7 @@ export function hideSuite({ id, listing, threads, post }: HideSite): void {
             await expect(row(page, first.id)).toBeVisible();
         });
 
-        test('a rule made in the settings hides what it says, with the words it met; "always show" wins over it', async ({ markify, page }) => {
+        test('a rule put together in the settings: shows what it would hide, then hides it and says why; "always show" wins over it', async ({ markify, page }) => {
             await markify.open(listing);
             await expect(row(page, first.id)).toBeVisible();
             await markify.runMenu('Settings');
@@ -104,12 +106,15 @@ export function hideSuite({ id, listing, threads, post }: HideSite): void {
             await expect(rule.locator('[data-rule-field="name"]')).toBeFocused();
             await page.keyboard.type('Not for me');
             await settings(page, '[data-action="save"]').click();
-            await expect(settings(page, '.error')).toHaveText('A rule needs a name and at least one word to look for.');
-            await rule.locator('[data-rule-field="any"]').fill(`no such words\n${first.title.toUpperCase()}`);
-            await rule.locator('[data-rule-field="look_in"]').selectOption('title');
+            await expect(settings(page, 'footer .error')).toHaveText('A rule needs a name and at least one condition.');
+            await rule.locator('[data-form="field"]').selectOption('title');
+            await rule.locator('[data-form="values"]').fill(`no such words\n${first.title.toUpperCase()}`);
+            const when = `title contains ["no such words", ${quoted(first.title.toUpperCase())}]`;
+            await expect(rule.locator('[data-rule-field="when"]')).toHaveValue(when);
+            await expect(rule.locator('[data-part="preview"] summary')).toHaveText(`Hides 1 of ${threads.length} threads on the list behind this page`);
             await save(markify, page);
             const stored = (markify.store.get(OVERRIDES) as any).sites[id].hide.rules;
-            expect(Object.values(stored)).toEqual([{ name: 'Not for me', enabled: true, look_in: 'title', any: ['no such words', first.title.toUpperCase()], none: [], pages: [] }]);
+            expect(Object.values(stored)).toEqual([{ name: 'Not for me', enabled: true, when, pages: [] }]);
 
             await expect(toggle(page)).toHaveText('🙈 1 hidden');
             await expect(row(page, first.id)).toBeHidden();
@@ -122,8 +127,8 @@ export function hideSuite({ id, listing, threads, post }: HideSite): void {
 
             // Deleting the rule leaves nothing of it behind.
             await markify.runMenu('Settings');
-            await settings(page, '[data-rule^="user-"] summary').click();
-            await settings(page, '[data-action="rule-delete"]').click();
+            await rule.locator('summary').first().click();
+            await rule.locator('[data-rule-action="delete"]').click();
             await expect(settings(page, '[data-rule^="user-"]')).toHaveCount(0);
             await save(markify, page);
             expect(markify.store.get(OVERRIDES)).toEqual({ schema_version: 1, global: {}, sites: {} });
@@ -172,7 +177,7 @@ export function hideSuite({ id, listing, threads, post }: HideSite): void {
 
         test('a rule can look into the first post: one request per thread, once', async ({ markify, page }) => {
             const reads = () => markify.apiRequests(`${post.request}${post.thread}`).length;
-            setRules(markify, id, { 'user-a': { name: 'Inside', any: [post.words], look_in: 'post' } }, { hide: { max_reads: 1 }, replies: { enabled: false } });
+            setRules(markify, id, { 'user-a': { name: 'Inside', when: `post contains ${quoted(post.words)}` } }, { hide: { max_reads: 1 }, replies: { enabled: false } });
             await markify.open(listing);
             await expect(toggle(page)).toHaveText('🙈 1 hidden', { timeout: 20_000 });
             await expect(row(page, post.thread)).toBeHidden();

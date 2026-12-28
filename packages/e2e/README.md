@@ -34,7 +34,7 @@ The Discourse suite covers raw-page joining, Discourse-only syntax (uploads, quo
 
 `support/replies-suite.ts` covers the marks of threads the reader has answered, for every site with a `[replies]` section: hover, click, touch and keyboard, the links, how often the site is asked, signed out, a rate limit, turning it off, and a screenshot at phone, tablet and desktop size.
 
-`support/hide-suite.ts` covers hiding threads for a site: by hand on a row and from the thread's page, a rule made in the settings, a rule that reads the first post, backup and restore, and screenshots at the three sizes.
+`support/hide-suite.ts` covers hiding threads for a site: by hand on a row and from the thread's page, a rule made in the settings, a rule that reads the first post, backup and restore, and screenshots at the three sizes. `tests/1point3acres/hide.spec.ts` adds the rule editor (groups, text, preview, copying rules), `tests/userscript/hide-fields.spec.ts` what each site's list shows beside the title.
 
 ## Real-site checks
 

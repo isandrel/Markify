@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ConfigError, deepFreeze, filenameSchema, hideOverrideSchema, normalizeProfile, optionBlockSchema, repliesOverrideSchema, runtimeOverrideSchema, templateBlockSchema, watchOverrideSchema, type AdapterConfig } from './schema';
+import { ConfigError, deepFreeze, filenameSchema, hideOverrideSchema, normalizeProfile, optionBlockSchema, repliesOverrideSchema, ruleListSchema, runtimeOverrideSchema, templateBlockSchema, watchOverrideSchema, type AdapterConfig } from './schema';
 
 /** Deliberately limited: endpoint/route/layout updates belong to reviewed profiles. */
 export const profileOverrideSchema = z.strictObject({
@@ -20,22 +20,32 @@ export const userOverridesSchema = z.strictObject({
     global: profileOverrideSchema.default({}),
     sites: z.record(z.string(), profileOverrideSchema).default({}),
 }).superRefine((overrides, ctx) => {
-    // A site's own rules are checked with its profile; for all sites, a new rule has to say here what it looks for.
+    // A site's rules are checked with its profile; for all sites, a rule has to be whole here.
     for (const [id, rule] of Object.entries(overrides.global.hide?.rules ?? {})) {
-        if (rule.name !== undefined && rule.any === undefined) ctx.addIssue({ code: 'custom', path: ['global', 'hide', 'rules', id, 'any'], message: 'A rule needs the words it looks for' });
+        if (rule.name !== undefined && rule.when === undefined) ctx.addIssue({ code: 'custom', path: ['global', 'hide', 'rules', id, 'when'], message: 'A rule has to say what it looks for' });
     }
 });
 export type ProfileOverrides = z.infer<typeof profileOverrideSchema>;
 export type UserOverrides = z.infer<typeof userOverridesSchema>;
 export type HideRuleChanges = NonNullable<NonNullable<ProfileOverrides['hide']>['rules']>;
 /**
- * The rules of a profile with the user's changes on top. A change to a rule that is not
- * there (made for all sites, of a rule only one of them has) says nothing here.
+ * Rules with the changes of the next layer on top. A change to a rule that is not there
+ * (any more) says nothing.
  */
 export function mergeHideRules(rules: AdapterConfig['hide']['rules'], changes: HideRuleChanges = {}): Record<string, HideRuleChanges[string]> {
     const merged = Object.entries(changes).map(([id, change]) => [id, { ...rules[id], ...change }] as const);
     return { ...rules, ...Object.fromEntries(merged.filter(([, rule]) => rule.name !== undefined)) };
 }
+export type HideRule = z.infer<typeof ruleListSchema>['rules'][number];
+/** Reads rules copied elsewhere; throws with what is wrong. */
+export function parseRuleList(text: string): HideRule[] {
+    let value: unknown;
+    try { value = JSON.parse(text); } catch (error) { throw new ConfigError('rules', error instanceof Error ? error.message : String(error)); }
+    const parsed = ruleListSchema.safeParse(value);
+    if (!parsed.success) throw new ConfigError('rules', parsed.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`).join('; '));
+    return parsed.data.rules;
+}
+export const formatRuleList = (rules: readonly HideRule[]): string => JSON.stringify({ markify_rules: 1, rules }, null, 2);
 export const OVERRIDES_STORAGE_KEY = 'markify_overrides_v1';
 export const LEGACY_BACKUP_STORAGE_KEY = 'markify_templates_backup_v1';
 export function parseUserOverrides(input: unknown): UserOverrides {

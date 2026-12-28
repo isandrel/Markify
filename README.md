@@ -91,19 +91,51 @@ Changing the pages or characters reads your replies again.
 On every list Markify puts checkboxes on, a thread can be taken away for good.
 
 - **By hand**: click 🙈 beside a thread's checkbox. On the thread's own page, use **🙈 Hide this thread on lists, or show it again** in the Tampermonkey menu.
-- **By rules**: **⚙️ Settings → Hide threads → Rules**. A rule has a name, words to hide by, words that keep a thread after all, where to look, and the lists it is for. Words go one per line and are found anywhere, in capitals or not; `/…/` is a regular expression. Rules can be made for all sites or for one.
+- **By rules of your own**: **⚙️ Settings → Hide threads → Rules → Add a rule**. Put a rule together from conditions and groups, or write it as text. While you do, the settings show which threads it would hide on the list you have open. Markify brings no rules; they are kept with your settings, for all sites or for one.
 - **Nothing disappears unseen**: the panel at the bottom right counts what is hidden (`🙈 3 hidden`). Click there to see those threads in their place, each with the reason: hidden by you, or by which rule and the words it met. **Show again** or **Always show this one** brings a thread back, and no rule hides it after that.
 - **Threads you replied to** are never hidden by a rule, only by hand.
 
-1Point3Acres comes with three rules for its referral board (`/home/forum/198`). They are off until you turn them on, and you can change their words:
+**Rules as text.** The conditions and the text are two views of the same rule:
 
-| Rule | Looks in |
+```text
+(title contains ["guitar", "吉他"] or post matches /strings?/) and not (region is "上海" or replies > 100)
+```
+
+| Look at | What it is |
 | --- | --- |
-| Jobs for citizens or with a security clearance only | the list and the first post |
-| Jobs without visa sponsorship | the list and the first post |
-| Jobs outside the US | the region the list shows |
+| `text` | everything the list shows of a thread, title included; `"guitar"` alone means the same as `text contains "guitar"` |
+| `title`, `post` | the title; the first post |
+| `author`, `board`, `region`, `replies` | the same, where a list shows them and Markify can tell them apart ([sites](#sites-and-fields)) |
 
-**What a rule costs.** The title and everything else a list shows cost no request. A rule that also looks into the first post needs one request per thread, on 1Point3Acres, US Card Forum and LINUX DO; elsewhere it sees only the list. Posts are read one at a time with a pause of 1.5 to 3 seconds, while you look at the list, so such a thread goes away a little later. Each post is read once and kept for 30 days on this device (up to 4,000 characters). A rate limit or human check ends the reading. Rules go by words, not by meaning, so look at the hidden ones now and then.
+| Compare | Meaning |
+| --- | --- |
+| `contains "a"`, `contains ["a", "b"]` | has the word anywhere, or any of several; capitals do not matter |
+| `is "a"` | is exactly that |
+| `matches /…/` | fits the regular expression |
+| `>`, `>=`, `<`, `<=`, `=` | for `replies` |
+
+Join them with `and`, `or`, `not` and brackets; `and` binds before `or`. Chinese quotation marks and brackets work too. A condition about something the list does not show, or a post that cannot be read, leaves the answer open, and an open answer hides nothing.
+
+**Only on some lists.** "Only on lists whose address contains" limits a rule, for example to `/home/forum/160`; **Only this list** fills in the one you have open.
+
+**Copy rules** to another browser with **Copy or paste rules**, or write such a list yourself:
+
+```json
+{ "markify_rules": 1, "rules": [{ "name": "Guitars", "when": "title contains \"guitar\"", "pages": ["/home/forum/160"] }] }
+```
+
+<a id="sites-and-fields"></a>
+
+| Site | `author` | `board` | `replies` | `post` |
+| --- | --- | --- | --- | --- |
+| US Card Forum, LINUX DO | ✓ | ✓ | ✓ | ✓ |
+| Reddit, V2EX | ✓ | ✓ | ✓ | |
+| Discuz! forums | ✓ | | ✓ | |
+| 1Point3Acres | | | | ✓ |
+
+On 1Point3Acres, `text` covers the author and the region.
+
+**What a rule costs.** The title and everything else a list shows cost no request. A rule that looks at the first post needs one request per thread, and only for threads where the rest of the rule leaves the answer open. Posts are read one at a time with a pause of 1.5 to 3 seconds, while you look at the list, so such a thread goes away a little later. Each post is read once and kept for 30 days on this device (up to 4,000 characters). A rate limit or human check ends the reading. Rules go by words, not by meaning, so look at the hidden ones now and then.
 
 | Setting | Default | Range |
 | --- | --- | --- |
