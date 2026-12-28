@@ -25,6 +25,7 @@ describe('hide rules', () => {
     test.each([
         'Applicants must be a U.S. citizen.', 'US citizenship is required for this role', 'US Citizens only', 'Active security clearance needed', 'needs TS/SCI',
         'USC or GC only', '只要美国公民', '这个组必须是公民才能申请', '岗位要求 US citizen，base 西雅图', 'Ｕ．Ｓ． Citizen only', 'open roles\nrequire US\ncitizenship',
+        'MUST be a U.S. citizen or Green Card holder',
     ])('citizens: hides “%s”', post => {
         expect(matchHideRules(on('citizens').rules, thread('Acme is hiring', '', post), BOARD)?.rule).toBe('citizens');
     });
@@ -35,10 +36,10 @@ describe('hide rules', () => {
         expect(matchHideRules(on('citizens').rules, thread('Acme is hiring', '', post), BOARD)).toBeUndefined();
     });
 
-    test.each(['No visa sponsorship', 'We cannot sponsor visas', "Acme doesn't sponsor H1B", '不提供 sponsor', '无法办H1B', '不能 sponsor', 'Green card only', '只要绿卡'])('no sponsorship: hides “%s”', post => {
+    test.each(['No visa sponsorship', 'We cannot sponsor visas', "Acme doesn't sponsor H1B", '不提供 sponsor', '无法办H1B', '不能 sponsor', '不sponser', 'no sponsership', '不提供签证赞助', 'Green card only', '只要绿卡'])('no sponsorship: hides “%s”', post => {
         expect(matchHideRules(on('no-sponsorship').rules, thread('Acme is hiring', '', post), BOARD)?.rule).toBe('no-sponsorship');
     });
-    test.each(['Visa sponsorship available', 'We will sponsor H1B', '可以 sponsor H1B', '支持 H1B transfer', '有绿卡最好', '入职就办绿卡', '不用担心，公司 sponsor'])('no sponsorship: keeps “%s”', post => {
+    test.each(['Visa sponsorship available', 'We will sponsor H1B', '可以 sponsor H1B', '可以sponser', '支持 H1B transfer', '有绿卡最好', '入职就办绿卡', '不用担心，公司 sponsor'])('no sponsorship: keeps “%s”', post => {
         expect(matchHideRules(on('no-sponsorship').rules, thread('Acme is hiring', '', post), BOARD)).toBeUndefined();
     });
 

@@ -154,15 +154,15 @@ name_zh = "不提供签证支持的职位"
 look_in = "post"
 pages   = ["/home/forum/198"]
 any = [
-    '/\b(?:no|not|without|cannot|can.t|unable to|won.t|doesn.t|don.t)\b[^.。;；]{0,30}\bsponsor(?:ship|s|ing)?\b/',
-    '/(?:不|不能|不会|无法|没有|暂不) ?(?:提供|支持|办|给)? ?(?:sponsor|H-?1B|签证|抽签)/',
+    '/\b(?:no|not|without|cannot|can.t|unable to|won.t|doesn.t|don.t)\b[^.。;；]{0,30}\bspons[eo]r(?:ship|s|ing)?\b/',
+    '/(?:不|不能|不会|无法|没有|暂不) ?(?:提供|支持|办|给)? ?(?:spons[eo]r|H-?1B|签证|抽签)/',
     '/(?:green ?card|\bGC\b|绿卡)[^.。;；，,]{0,10}(?:\bonly\b|required|必须)/',
     '/(?:只|仅|限|必须)[^。；;，,]{0,12}(?:绿卡|green ?card|\bGC\b)/',
 ]
 none = [
-    '/\b(?:can|will|do|does|provides?|offers?|with) (?:visa )?sponsor/',
-    '/(?<![不法没])(?:可以?|能|提供|支持) ?(?:sponsor|H-?1B)/',
-    '/(?:部分|有些|有的|个别|某些)[^。；;]{0,30}(?:sponsor|H-?1B|绿卡)/',
+    '/\b(?:can|will|do|does|provides?|offers?|with) (?:visa )?spons[eo]r/',
+    '/(?<![不法没])(?:可以?|能|提供|支持) ?(?:spons[eo]r|H-?1B)/',
+    '/(?:部分|有些|有的|个别|某些)[^。；;]{0,30}(?:spons[eo]r|H-?1B|绿卡)/',
 ]
 
 [hide.rules.outside-us]
