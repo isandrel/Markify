@@ -5619,7 +5619,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			...normalizeParams(params)
 		});
 	}
-	function literal(value, params) {
+	function literal$1(value, params) {
 		return new ZodLiteral({
 			type: "literal",
 			values: Array.isArray(value) ? value : [value],
@@ -6539,6 +6539,15 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	var repliesFields;
 	var repliesSchema;
 	var repliesOverrideSchema;
+	var hideLimits;
+	var hidePlaces;
+	var words;
+	var ruleFields;
+	var ruleSchema;
+	var ruleId;
+	var hideFields;
+	var hideSchema;
+	var hideOverrideSchema;
 	var bodyVars;
 	var templateBlockSchema;
 	var optionBlockSchema;
@@ -6756,6 +6765,85 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			page_size: number().int().min(1).max(100)
 		});
 		repliesOverrideSchema = strictObject(repliesFields).partial();
+		hideLimits = {
+			max_reads: {
+				min: 0,
+				max: 100
+			},
+			retry_minutes: {
+				min: 5,
+				max: 1440
+			}
+		};
+		hidePlaces = [
+			"title",
+			"row",
+			"post"
+		];
+		words = string().trim().min(1).max(500).refine((value) => {
+			const own = /^\/(.+)\/$/.exec(value);
+			if (!own) return true;
+			try {
+				new RegExp(own[1], "iu");
+				return true;
+			} catch {
+				return false;
+			}
+		}, "Expected a valid regular expression between the slashes");
+		ruleFields = {
+			enabled: boolean(),
+			name: string().trim().min(1).max(80),
+			name_zh: string().trim().min(1).max(80),
+			look_in: _enum(hidePlaces),
+			any: array(words).min(1).max(100),
+			none: array(words).max(100),
+			pages: array(string().trim().min(1).max(200)).max(50)
+		};
+		ruleSchema = strictObject({
+			enabled: ruleFields.enabled.default(true),
+			name: ruleFields.name,
+			name_zh: ruleFields.name_zh.optional(),
+			look_in: ruleFields.look_in.default("row"),
+			any: ruleFields.any,
+			none: ruleFields.none.default([]),
+			pages: ruleFields.pages.default([])
+		});
+		ruleId = string().regex(/^[a-z0-9][a-z0-9-]*$/, "Expected lower-case letters, digits and dashes");
+		hideFields = {
+			enabled: boolean(),
+			icon: repliesFields.icon,
+			max_reads: within$1(hideLimits.max_reads),
+			retry_minutes: within$1(hideLimits.retry_minutes)
+		};
+		hideSchema = strictObject({
+			enabled: hideFields.enabled.default(true),
+			icon: hideFields.icon.default("🙈"),
+			max_reads: hideFields.max_reads.default(30),
+			retry_minutes: hideFields.retry_minutes.default(120),
+			rules: record$1(ruleId, ruleSchema).default({}),
+			post: strictObject({
+				endpoint: template(["base_url", "thread_id"]),
+				text: path.optional(),
+				text_format: _enum([
+					"text",
+					"html",
+					"bbcode"
+				]).default("text"),
+				keep_length: number().int().min(100).max(2e4).default(4e3),
+				keep_days: number().int().min(1).max(365).default(30),
+				delay: strictObject({
+					min_ms: number().int().min(500).max(6e4),
+					max_ms: number().int().min(500).max(6e4)
+				}).default({
+					min_ms: 1500,
+					max_ms: 3e3
+				})
+			}).optional()
+		});
+		hideOverrideSchema = strictObject({
+			...hideFields,
+			rules: record$1(ruleId, strictObject(ruleFields).partial())
+		}).partial();
 		bodyVars = [
 			"title",
 			"author",
@@ -6796,7 +6884,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			"children"
 		]);
 		profileSchema = strictObject({
-			schema_version: literal(1),
+			schema_version: literal$1(1),
 			engine: _enum([
 				"forum-json",
 				"discourse-raw",
@@ -6826,6 +6914,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			runtime: runtimeSchema.prefault({}),
 			watch: watchSchema.optional(),
 			replies: repliesSchema.optional(),
+			hide: hideSchema.prefault({}),
 			api: strictObject({
 				raw_endpoint: endpoint$1.optional(),
 				json_endpoint: endpoint$1.optional(),
@@ -7027,6 +7116,21 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					"number"
 				], "Required for {number}");
 			}
+			checkEndpoint([
+				"hide",
+				"post",
+				"endpoint"
+			], p.hide.post?.endpoint);
+			if (p.hide.post && !p.hide.post.endpoint.includes("{thread_id}")) fail([
+				"hide",
+				"post",
+				"endpoint"
+			], "Must include {thread_id}");
+			if (p.hide.post && p.hide.post.delay.min_ms > p.hide.post.delay.max_ms) fail([
+				"hide",
+				"post",
+				"delay"
+			], "min_ms must not exceed max_ms");
 			for (const key of [
 				"raw_endpoint",
 				"json_endpoint",
@@ -7047,6 +7151,16 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}
 		};
 	}));
+	function mergeHideRules(rules, changes = {}) {
+		const merged = Object.entries(changes).map(([id, change]) => [id, {
+			...rules[id],
+			...change
+		}]);
+		return {
+			...rules,
+			...Object.fromEntries(merged.filter(([, rule]) => rule.name !== void 0))
+		};
+	}
 	function parseUserOverrides(input) {
 		const parsed = userOverridesSchema.safeParse(input);
 		if (!parsed.success) throw new ConfigError("user overrides", parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
@@ -7074,6 +7188,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				replies: result.replies && {
 					...result.replies,
 					...layer.replies
+				},
+				hide: {
+					...result.hide,
+					...layer.hide,
+					rules: mergeHideRules(result.hide.rules, layer.hide?.rules)
 				}
 			};
 		}
@@ -7147,12 +7266,25 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			filename: filenameSchema.partial().optional(),
 			runtime: runtimeOverrideSchema.optional(),
 			watch: watchOverrideSchema.optional(),
-			replies: repliesOverrideSchema.optional()
+			replies: repliesOverrideSchema.optional(),
+			hide: hideOverrideSchema.optional()
 		});
 		userOverridesSchema = strictObject({
-			schema_version: literal(1),
+			schema_version: literal$1(1),
 			global: profileOverrideSchema.default({}),
 			sites: record$1(string(), profileOverrideSchema).default({})
+		}).superRefine((overrides, ctx) => {
+			for (const [id, rule] of Object.entries(overrides.global.hide?.rules ?? {})) if (rule.name !== void 0 && rule.any === void 0) ctx.addIssue({
+				code: "custom",
+				path: [
+					"global",
+					"hide",
+					"rules",
+					id,
+					"any"
+				],
+				message: "A rule needs the words it looks for"
+			});
 		});
 		OVERRIDES_STORAGE_KEY = "markify_overrides_v1";
 		LEGACY_BACKUP_STORAGE_KEY = "markify_templates_backup_v1";
@@ -10374,17 +10506,42 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}] : [];
 		});
 	}
+	var INLINE = new Set([
+		"b",
+		"i",
+		"u",
+		"s",
+		"strike",
+		"sub",
+		"sup",
+		"color",
+		"backcolor",
+		"size",
+		"font",
+		"url",
+		"email"
+	]);
+	function bbcodeText(value, tags, quotes) {
+		const names = tags.map((tag) => tag.replace(/[^\w]/g, "\\$&")).join("|");
+		const dropped = [
+			"img",
+			"attach",
+			"attachimg",
+			...quotes ? [] : ["quote"]
+		].join("|");
+		return value.replace(new RegExp(`\\[(${dropped})\\b[^\\]]*\\][\\s\\S]*?\\[/\\1\\]`, "gi"), " ").replace(new RegExp(`\\[/?(${names})(?:=[^\\]]*)?\\]`, "gi"), (_, name) => INLINE.has(name.toLowerCase()) ? "" : " ");
+	}
+	function readableText(value, format, tags, options) {
+		if (typeof value !== "string") return "";
+		return (format === "html" ? plainText(value) : format === "bbcode" ? bbcodeText(value, tags, options.quotes) : value).replace(/\s+/g, " ").trim();
+	}
 	init_config();
 	function isoDate(value) {
 		const time = typeof value === "number" ? value * 1e3 : typeof value === "string" ? Date.parse(value) : NaN;
 		return Number.isFinite(time) ? new Date(time).toISOString() : void 0;
 	}
-	function bbcodeText(value, tags) {
-		const names = tags.map((tag) => tag.replace(/[^\w]/g, "\\$&")).join("|");
-		return value.replace(/\[(quote|img|attach|attachimg)\b[^\]]*\][\s\S]*?\[\/\1\]/gi, " ").replace(new RegExp(`\\[/?(?:${names})(?:=[^\\]]*)?\\]`, "gi"), "");
-	}
 	function excerpt(value, config, tags) {
-		const text = (typeof value !== "string" ? "" : config.text_format === "html" ? plainText(value) : config.text_format === "bbcode" ? bbcodeText(value, tags) : value).replace(/\s+/g, " ").trim();
+		const text = readableText(value, config.text_format, tags, { quotes: false });
 		const characters = [...text];
 		return characters.length > config.excerpt_length ? `${characters.slice(0, config.excerpt_length).join("").trimEnd()}…` : text;
 	}
@@ -10476,6 +10633,63 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			replies: [...replies.values()].sort((a, b) => b.date.localeCompare(a.date))
 		};
 	}
+	init_config();
+	var AROUND = 30;
+	var patterns = new Map();
+	var normal = (text) => text.normalize("NFKC").replace(/\s+/g, " ");
+	var literal = (text) => text.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
+	function patternOf(words) {
+		let pattern = patterns.get(words);
+		if (!pattern) patterns.set(words, pattern = new RegExp(/^\/(.+)\/$/.exec(words)?.[1] ?? literal(normal(words)), "iu"));
+		return pattern;
+	}
+	function find(texts, words) {
+		for (const text of texts) for (const entry of words) {
+			const match = patternOf(entry).exec(text);
+			if (!match) continue;
+			const [start, end] = [match.index - AROUND, match.index + match[0].length + AROUND];
+			return `${start > 0 ? "…" : ""}${text.slice(Math.max(0, start), end).trim()}${end < text.length ? "…" : ""}`;
+		}
+	}
+	function onPage(pages, address) {
+		return !pages.length || pages.some((page) => new RegExp(literal(page) + (/\w$/.test(page) ? "(?![\\w-])" : ""), "iu").test(address));
+	}
+	var active = (rules, address) => Object.entries(rules).filter(([, rule]) => rule.enabled && onPage(rule.pages, address));
+	function matchHideRules(rules, thread, address) {
+		const title = normal(thread.title);
+		const texts = {
+			title: [title],
+			row: [title, normal(thread.row)],
+			post: [
+				title,
+				normal(thread.row),
+				normal(thread.post ?? "")
+			]
+		};
+		for (const [id, rule] of active(rules, address)) {
+			const text = find(texts[rule.look_in], rule.any);
+			if (text !== void 0 && find(texts[rule.look_in], rule.none) === void 0) return {
+				rule: id,
+				name: rule.name,
+				name_zh: rule.name_zh,
+				text
+			};
+		}
+	}
+	function rulesNeedPosts(config, address) {
+		return !!config.post && config.max_reads > 0 && active(config.rules, address).some(([, rule]) => rule.look_in === "post");
+	}
+	async function fetchFirstPost(id, fetcher, profile, context = {}) {
+		const { post } = profile.hide;
+		if (!post) throw new ConversionError("CONFIG_INVALID", `${profile.site.name} has no [hide.post] section`);
+		const response = profile.api.response ?? {};
+		const answer = await request(fetcher, interpolate(post.endpoint, {
+			base_url: profile.site.base_url,
+			thread_id: encodeURIComponent(id)
+		}), requestOptions(profile, context), { stage: "post" });
+		requireOk(answer, "post", response);
+		return readableText(post.text ? readPath(parseJson$1(answer.text, response, "post"), post.text) : answer.text, post.text_format, profile.api.bbcode_tags ?? [], { quotes: true }).slice(0, post.keep_length);
+	}
 	function describeGaps(reports) {
 		const totals = new Map();
 		for (const { part, reason, count } of reports.flatMap((report) => report?.missing ?? [])) {
@@ -10546,6 +10760,14 @@ button:hover { background: #52525b; }
 button.primary { background: #7c3aed; border-color: #7c3aed; }
 button.primary:hover { background: #6d28d9; }
 button.danger { border-color: #7f1d1d; background: #450a0a; }
+h4 { margin: 14px 0 0; font-size: 14px; color: #e4e4e7; }
+.rule { margin: 8px 0; padding: 8px 12px; border: 1px solid #3f3f46; border-radius: 10px; }
+.rule label.check { white-space: normal; }
+.rule details { margin-top: 4px; font-size: 13px; }
+.threads { margin: 8px 0 0; padding: 0; list-style: none; max-height: 260px; overflow-y: auto; }
+.threads li { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #27272a; }
+.threads a, .threads span { color: #c4b5fd; overflow-wrap: anywhere; }
+.threads button { flex-shrink: 0; padding: 4px 10px; }
 .error { color: #fca5a5; white-space: pre-wrap; flex: 1; font-size: 12px; }
 details summary { cursor: pointer; color: #d4d4d8; }
 @media (max-width: 560px) { label.row { grid-template-columns: 1fr; } }
@@ -10568,8 +10790,8 @@ details summary { cursor: pointer; color: #d4d4d8; }
 	}
 	var STORAGE_KEY = "markify_download_history";
 	var aliases = new Map();
-	var writes = Promise.resolve();
-	var storage = {
+	var writes$1 = Promise.resolve();
+	var storage$1 = {
 		getValue: async (key, fallback) => GM.getValue(key, fallback),
 		setValue: (key, value) => GM.setValue(key, value)
 	};
@@ -10600,28 +10822,28 @@ details summary { cursor: pointer; color: #d4d4d8; }
 		}
 		return merged;
 	}
-	async function getDownloadHistory(store = storage) {
+	async function getDownloadHistory(store = storage$1) {
 		return Object.values(normalizeHistory(await store.getValue(STORAGE_KEY, {})));
 	}
 	async function isDownloaded(id, site) {
 		return (await getDownloadHistory()).some((record) => record.id === id && record.site === canonical(site));
 	}
 	function mutate(change, store, active = () => true) {
-		const task = writes.catch(() => void 0).then(async () => {
+		const task = writes$1.catch(() => void 0).then(async () => {
 			if (!active()) return;
 			const history = await store.getValue(STORAGE_KEY, {});
 			if (!active()) return;
 			change(history);
 			await store.setValue(STORAGE_KEY, history);
 		});
-		writes = task;
+		writes$1 = task;
 		return task;
 	}
 	var snapshotOf$1 = (value) => ({
 		...typeof value?.replies === "number" ? { replies: value.replies } : {},
 		...typeof value?.updated === "string" && value.updated ? { updated: value.updated } : {}
 	});
-	async function markManyAsDownloaded(items, site, type, active = () => true, store = storage) {
+	async function markManyAsDownloaded(items, site, type, active = () => true, store = storage$1) {
 		const downloadedAt = new Date().toISOString();
 		await mutate((history) => {
 			for (const item of items) history[keyFor(item.id, site)] = {
@@ -10652,23 +10874,23 @@ details summary { cursor: pointer; color: #d4d4d8; }
 				};
 				status = updateStatus(record);
 			}
-		}, storage);
+		}, storage$1);
 		return status;
 	}
 	async function removeDownload(id, site) {
 		await mutate((history) => {
 			for (const [key, record] of Object.entries(history)) if (keyFor(record.id, record.site) === keyFor(id, site)) delete history[key];
-		}, storage);
+		}, storage$1);
 	}
 	async function clearSiteHistory(site) {
 		await mutate((history) => {
 			for (const [key, record] of Object.entries(history)) if (record && canonical(record.site) === canonical(site)) delete history[key];
-		}, storage);
+		}, storage$1);
 	}
 	async function clearHistory() {
 		await mutate((history) => {
 			for (const key of Object.keys(history)) delete history[key];
-		}, storage);
+		}, storage$1);
 	}
 	async function getDownloadStats() {
 		const records = await getDownloadHistory();
@@ -10682,7 +10904,7 @@ details summary { cursor: pointer; color: #d4d4d8; }
 	function isHistoryBackup(value) {
 		return typeof value === "object" && value !== null && value.kind === "markify-download-history";
 	}
-	async function exportHistory(store = storage) {
+	async function exportHistory(store = storage$1) {
 		const records = (await getDownloadHistory(store)).sort((a, b) => a.downloadedAt.localeCompare(b.downloadedAt));
 		return {
 			kind: HISTORY_BACKUP_KIND,
@@ -10773,7 +10995,7 @@ details summary { cursor: pointer; color: #d4d4d8; }
 		}
 		return result;
 	}
-	async function importHistory(text, store = storage) {
+	async function importHistory(text, store = storage$1) {
 		const { records, skipped } = parseHistoryBackup(text);
 		let result = {
 			added: 0,
@@ -10789,6 +11011,13 @@ details summary { cursor: pointer; color: #d4d4d8; }
 		};
 	}
 	init_config();
+	var OWN_RULE = "user-";
+	var RULE_LISTS = [
+		"any",
+		"none",
+		"pages"
+	];
+	var lines = (text) => text.split("\n").map((line) => line.trim()).filter(Boolean);
 	var TEMPLATE_BLOCKS = [
 		"document",
 		"frontmatter",
@@ -10812,7 +11041,7 @@ details summary { cursor: pointer; color: #d4d4d8; }
 		type: "category",
 		tagname: "tag"
 	};
-	var L$2 = {
+	var L$3 = {
 		title: t$1("Markify Settings", "Markify 设置"),
 		scope: t$1("Applies to", "应用于"),
 		allSites: t$1("All sites (defaults)", "所有站点（默认）"),
@@ -10832,6 +11061,39 @@ details summary { cursor: pointer; color: #d4d4d8; }
 			excerpt_length: t$1("Characters kept per reply", "每条回复保留多少字")
 		},
 		repliesHint: t$1("Hover or tap the mark to read your replies. They are read from the site and kept on this device only.", "悬停或点一下标记可看你的回复。内容从网站读取，只保存在这台设备上。"),
+		hide: t$1("Hide threads", "隐藏帖子"),
+		hideHint: t$1("🙈 on a row hides that thread. Hidden threads are counted in the panel at the bottom right of a list; click there to see them with the reason and bring them back.", "点帖子旁的 🙈 就不再显示它。列表右下角会写隐藏了几个，点一下能看到它们和隐藏的原因，也能恢复。"),
+		hideOn: t$1("Hide button and rules", "隐藏按钮和规则"),
+		hideIcon: t$1("Button", "按钮图标"),
+		hideNumbers: {
+			max_reads: t$1("Posts read per visit to a list", "每次打开列表最多读几个帖子"),
+			retry_minutes: t$1("Wait after a rate limit (minutes)", "被限流后等多久（分钟）")
+		},
+		readsHint: t$1("Only for rules that also look into the post: one request per thread, and only once. 0 = never.", "只有“也看正文”的规则才会读：每个帖子请求一次，读过的不再读。0 = 不读。"),
+		rules: t$1("Rules", "规则"),
+		rulesHint: t$1("A thread that meets a rule is hidden, unless you replied to it or chose to always show it.", "符合规则的帖子会隐藏。你回复过的，或选了“一直显示”的，不会隐藏。"),
+		rulesAllSites: t$1("Rules made here work on every site. A site may come with rules of its own: choose the site above.", "这里建的规则对所有站点有效。有的站点自带规则，在上面选站点就能看到。"),
+		ruleEdit: t$1("Words and places", "关键词和范围"),
+		ruleName: t$1("Name of the rule", "规则名称"),
+		ruleFields: {
+			any: t$1("Hide when it says", "出现这些就隐藏"),
+			none: t$1("But not when it says", "但出现这些就不隐藏"),
+			pages: t$1("Only on lists whose address contains", "只在网址包含这些的列表上")
+		},
+		ruleWordsHint: t$1("One per line. Capital letters do not matter. /…/ is a regular expression.", "一行一个，不分大小写。/…/ 表示正则表达式。"),
+		rulePagesHint: t$1("For example /forum/198. Empty = every list.", "例如 /forum/198。留空 = 所有列表。"),
+		ruleLookIn: t$1("Look in", "看哪里"),
+		rulePlaces: {
+			title: t$1("the title", "只看标题"),
+			row: t$1("everything the list shows", "看列表上显示的全部内容"),
+			post: t$1("the list and the first post (one request per thread)", "也看正文（每个帖子一次请求）")
+		},
+		ruleAdd: t$1("Add a rule", "添加规则"),
+		ruleDelete: t$1("Delete this rule", "删除这条规则"),
+		ruleIncomplete: t$1("A rule needs a name and at least one word to look for.", "规则要有名称，并且至少填一个关键词。"),
+		hiddenList: (count) => t$1(`Threads you hid (${count})`, `你手动隐藏的帖子（${count}）`),
+		hiddenMore: (count) => t$1(`${count} older ones are not listed`, `还有更早的 ${count} 个没有列出`),
+		showAgain: t$1("Show again", "恢复显示"),
 		filenames: t$1("File names", "文件名"),
 		single: t$1("Single thread", "单个帖子"),
 		batchItem: t$1("File inside a ZIP", "ZIP 内的文件"),
@@ -10855,7 +11117,7 @@ details summary { cursor: pointer; color: #d4d4d8; }
 		manageHistory: t$1("Manage and check for updates…", "管理与检查更新…"),
 		resetButton: t$1("Reset button position", "重置按钮位置"),
 		config: t$1("Settings backup", "设置备份"),
-		configHint: t$1("Only the settings on this page. The download history is backed up separately, on the Download History page.", "只包含本页的设置。下载记录单独备份，在“下载记录”页面导出/导入。"),
+		configHint: t$1("The settings on this page and the threads you hid. Importing adds hidden threads to those already here. The download history is backed up separately, on the Download History page.", "包含本页的设置和你手动隐藏的帖子，导入时隐藏的帖子会合并。下载记录单独备份，在“下载记录”页面导出/导入。"),
 		historyBackup: t$1("Back up download history…", "备份下载记录…"),
 		export: t$1("Copy settings (JSON)", "复制设置（JSON）"),
 		import: t$1("Import settings", "导入设置"),
@@ -10892,6 +11154,8 @@ details summary { cursor: pointer; color: #d4d4d8; }
 		const profiles = host.profiles;
 		let scope = profiles.some((profile) => profile.site.id === host.currentSiteId) ? host.currentSiteId : "";
 		const { root, close } = mountDialog("markify-settings");
+		const openRules = new Set();
+		let openHidden = false;
 		const layerOf = (id) => id ? draft.sites[id] ??= {} : draft.global;
 		const profileOf = (id) => profiles.find((profile) => profile.site.id === id);
 		const inherited = (id, read, fromProfile) => {
@@ -10903,41 +11167,111 @@ details summary { cursor: pointer; color: #d4d4d8; }
 			const values = [...new Set(profiles.map(fromProfile).filter((value) => value !== void 0).map(String))];
 			return values.length === 1 ? values[0] : t$1("each site's default", "各站点默认值");
 		};
+		const placeholder = (value) => escape(`${L$3.inherit} ${value}`);
+		const fallback = (group, key) => inherited(scope, (l) => l[group]?.[key], (p) => p[group]?.[key]);
+		function switchRow(group, label, own) {
+			const state = fallback(group, "enabled");
+			const inheritedName = {
+				true: L$3.on,
+				false: L$3.off
+			}[state] ?? state;
+			const option = (value, text) => `<option value="${value}" ${String(own.enabled ?? "") === value ? "selected" : ""}>${escape(text)}</option>`;
+			return `<label class="row"><span>${label}</span><select data-field="${group}.enabled" data-type="boolean">${option("", `${L$3.inherit} ${inheritedName}`)}${option("true", L$3.on)}${option("false", L$3.off)}</select></label>`;
+		}
+		const iconRow = (group, label, own) => `<label class="row"><span>${label}</span><input type="text" data-field="${group}.icon" value="${escape(own.icon)}" placeholder="${placeholder(fallback(group, "icon"))}"></label>`;
+		const numberRows = (group, limits, labels, own) => Object.keys(limits).map((key) => `<label class="row"><span>${labels[key]}</span><input type="number" step="1" min="${limits[key].min}" max="${limits[key].max}"
+            data-field="${group}.${key}" data-type="number" value="${escape(own[key])}" placeholder="${placeholder(fallback(group, key))}"></label>`).join("");
 		function repliesSection(own) {
-			const fallback = (key) => inherited(scope, (l) => l.replies?.[key], (p) => p.replies?.[key]);
-			const placeholder = (value) => escape(`${L$2.inherit} ${value}`);
-			const [state, names] = [fallback("enabled"), {
-				true: L$2.on,
-				false: L$2.off
-			}];
-			const enabled = names[state] ?? state;
-			const option = (value, label) => `<option value="${value}" ${String(own.enabled ?? "") === value ? "selected" : ""}>${escape(label)}</option>`;
-			return `<section><h3>${L$2.replies}</h3><p class="hint">${L$2.repliesHint}</p>
-            <label class="row"><span>${L$2.repliesOn}</span><select data-field="replies.enabled" data-type="boolean">${option("", `${L$2.inherit} ${enabled}`)}${option("true", L$2.on)}${option("false", L$2.off)}</select></label>
-            <label class="row"><span>${L$2.repliesIcon}</span><input type="text" data-field="replies.icon" value="${escape(own.icon)}" placeholder="${placeholder(fallback("icon"))}"></label>
-            ${Object.keys(repliesLimits).map((key) => `<label class="row"><span>${L$2.repliesNumbers[key]}</span><input type="number" step="1" min="${repliesLimits[key].min}" max="${repliesLimits[key].max}"
-                data-field="replies.${key}" data-type="number" value="${escape(own[key])}" placeholder="${placeholder(fallback(key))}"></label>`).join("")}</section>`;
+			return `<section><h3>${L$3.replies}</h3><p class="hint">${L$3.repliesHint}</p>
+            ${switchRow("replies", L$3.repliesOn, own)}${iconRow("replies", L$3.repliesIcon, own)}${numberRows("replies", repliesLimits, L$3.repliesNumbers, own)}</section>`;
+		}
+		const rulesBelow = (id) => id ? mergeHideRules(profileOf(id).hide.rules, draft.global.hide?.rules) : {};
+		function ruleCard(id, below, own = {}) {
+			const rule = {
+				...below,
+				...own
+			};
+			const area = (key, hint) => `<label class="row"><span>${L$3.ruleFields[key]}</span><span>
+            <textarea data-rule-field="${key}">${escape((rule[key] ?? []).join("\n"))}</textarea><div class="hint">${hint}</div></span></label>`;
+			const name = below ? `<span>${escape(t$1(rule.name ?? id, rule.name_zh ?? rule.name ?? id))}</span>` : `<input type="text" data-rule-field="name" value="${escape(rule.name)}" placeholder="${escape(L$3.ruleName)}" aria-label="${escape(L$3.ruleName)}">`;
+			return `<div class="rule" data-rule="${escape(id)}"><label class="check"><input type="checkbox" data-rule-field="enabled" ${rule.enabled === false ? "" : "checked"}> ${name}</label>
+            <details ${openRules.has(id) ? "open" : ""}><summary>${L$3.ruleEdit}</summary>
+            ${area("any", L$3.ruleWordsHint)}${area("none", L$3.ruleWordsHint)}
+            <label class="row"><span>${L$3.ruleLookIn}</span><select data-rule-field="look_in">${hidePlaces.map((place) => `<option value="${place}" ${(rule.look_in ?? "row") === place ? "selected" : ""}>${escape(L$3.rulePlaces[place])}</option>`).join("")}</select></label>
+            ${area("pages", L$3.rulePagesHint)}
+            ${below ? "" : `<div class="buttons"><button class="danger" data-action="rule-delete" data-id="${escape(id)}">${L$3.ruleDelete}</button></div>`}</details></div>`;
+		}
+		function hideSection(own, hidden) {
+			const below = rulesBelow(scope);
+			const ids = [...new Set([...Object.keys(below), ...Object.entries(own.rules ?? {}).filter(([, rule]) => rule.any).map(([id]) => id)])];
+			const listed = hidden.slice(0, host.hiddenListMax);
+			const entry = ({ site, id, title }) => {
+				const url = host.threadUrl(site, id);
+				const name = escape(title || id);
+				return `<li>${url ? `<a href="${escape(url)}" target="_blank" rel="noopener">${name}</a>` : `<span>${name}</span>`}<button data-action="show-again" data-site="${escape(site)}" data-id="${escape(id)}">${L$3.showAgain}</button></li>`;
+			};
+			return `<section><h3>${L$3.hide}</h3><p class="hint">${L$3.hideHint}</p>
+            ${switchRow("hide", L$3.hideOn, own)}${iconRow("hide", L$3.hideIcon, own)}
+            <h4>${L$3.rules}</h4><p class="hint">${L$3.rulesHint}${scope ? "" : ` ${L$3.rulesAllSites}`}</p>
+            ${ids.map((id) => ruleCard(id, below[id], own.rules?.[id])).join("")}
+            <div class="buttons"><button data-action="rule-add">${L$3.ruleAdd}</button></div>
+            ${numberRows("hide", hideLimits, L$3.hideNumbers, own)}<p class="hint">${L$3.readsHint}</p>
+            ${hidden.length ? `<details ${openHidden ? "open" : ""} data-list="hidden"><summary>${L$3.hiddenList(hidden.length)}</summary><ul class="threads">${listed.map(entry).join("")}</ul>
+                ${hidden.length > listed.length ? `<p class="hint">${L$3.hiddenMore(hidden.length - listed.length)}</p>` : ""}</details>` : ""}</section>`;
+		}
+		function collectRules() {
+			const below = rulesBelow(scope);
+			const changed = { ...layerOf(scope).hide?.rules };
+			openRules.clear();
+			for (const card of Array.from(root.querySelectorAll("[data-rule]"))) {
+				const id = card.dataset.rule;
+				delete changed[id];
+				if (card.querySelector("details").open) openRules.add(id);
+				const field = (key) => card.querySelector(`[data-rule-field="${key}"]`);
+				const said = {
+					enabled: field("enabled").checked,
+					look_in: field("look_in").value,
+					...Object.fromEntries(RULE_LISTS.map((key) => [key, lines(field(key).value)])),
+					...field("name") ? { name: field("name").value.trim() } : {}
+				};
+				const base = below[id];
+				const difference = base ? Object.fromEntries(Object.entries(said).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(base[key]))) : said;
+				if (Object.keys(difference).length) changed[id] = difference;
+			}
+			return changed;
+		}
+		function checkRules() {
+			for (const [site, layer] of [["", draft.global], ...Object.entries(draft.sites)]) {
+				const rules = layer.hide?.rules ?? {};
+				const below = rulesBelow(site);
+				for (const [id, rule] of Object.entries(rules)) {
+					if (!id.startsWith(OWN_RULE) || below[id]) continue;
+					if (!rule.name && !rule.any?.length) delete rules[id];
+					else if (!rule.name || !rule.any?.length) throw new Error(L$3.ruleIncomplete);
+				}
+			}
 		}
 		async function render() {
 			const layer = layerOf(scope);
 			const profile = scope ? profileOf(scope) : void 0;
 			const history = await host.history();
+			const hidden = await host.hidden(scope || void 0);
 			const agentOn = scope ? await host.agentEnabled(scope) : false;
 			const filenameRows = FILENAMES.map((key) => {
 				const label = {
-					single: L$2.single,
-					batch_item: L$2.batchItem,
-					batch: L$2.batch
+					single: L$3.single,
+					batch_item: L$3.batchItem,
+					batch: L$3.batch
 				}[key];
 				const fallback = inherited(scope, (l) => l.filename?.[key], (p) => p.filename[key]);
 				const keys = key === "batch" ? "site, type, id, date, tagname" : `title, author, id, date, site${key === "batch_item" ? ", index" : ""}`;
 				return `<label class="row"><span>${label}</span><span>
-                <input type="text" data-field="filename.${key}" value="${escape(layer.filename?.[key])}" placeholder="${escape(`${L$2.inherit} ${fallback}`)}">
-                <div class="hint">${L$2.placeholders}: ${keys.split(", ").map((k) => `{${k}}`).join(" ")}</div>
-                <div class="hint">${L$2.preview}: <span class="preview" data-preview="${key}"></span></div></span></label>`;
+                <input type="text" data-field="filename.${key}" value="${escape(layer.filename?.[key])}" placeholder="${escape(`${L$3.inherit} ${fallback}`)}">
+                <div class="hint">${L$3.placeholders}: ${keys.split(", ").map((k) => `{${k}}`).join(" ")}</div>
+                <div class="hint">${L$3.preview}: <span class="preview" data-preview="${key}"></span></div></span></label>`;
 			}).join("");
 			const blocks = profile ? TEMPLATE_BLOCKS.filter((block) => profile[block]?.template) : [];
-			const templates = blocks.length ? `<section><details><summary>${L$2.templates}</summary><p class="hint">${L$2.templatesHint}</p>
+			const templates = blocks.length ? `<section><details><summary>${L$3.templates}</summary><p class="hint">${L$3.templatesHint}</p>
             ${blocks.map((block) => `<label class="row"><span>${block}</span><textarea data-field="${block}.template" placeholder="${escape(profile[block].template)}">${escape(layer[block]?.template)}</textarea></label>`).join("")}
             </details></section>` : "";
 			const fallbackMs = inherited(scope, (l) => l.runtime?.timeout_ms, (p) => p.runtime.timeout_ms);
@@ -10945,37 +11279,38 @@ details summary { cursor: pointer; color: #d4d4d8; }
 			const replies = !scope || profile?.replies ? repliesSection(layer.replies ?? {}) : "";
 			const siteCount = scope ? history.filter((entry) => entry.site === scope).length : void 0;
 			root.innerHTML = `<style>${DIALOG_STYLE}</style>
-            <div class="overlay" part="overlay"><div class="panel" role="dialog" aria-modal="true" aria-label="${escape(L$2.title)}">
-            <header><h2>⚙️ ${L$2.title}</h2>
-                <label class="check">${L$2.scope}
+            <div class="overlay" part="overlay"><div class="panel" role="dialog" aria-modal="true" aria-label="${escape(L$3.title)}">
+            <header><h2>⚙️ ${L$3.title}</h2>
+                <label class="check">${L$3.scope}
                 <select data-action="scope">
-                    <option value="">${L$2.allSites}</option>
-                    ${profiles.map((p) => `<option value="${escape(p.site.id)}" ${p.site.id === scope ? "selected" : ""}>${escape(p.site.name)}${p.site.id === host.currentSiteId ? ` (${L$2.thisSite})` : ""}</option>`).join("")}
+                    <option value="">${L$3.allSites}</option>
+                    ${profiles.map((p) => `<option value="${escape(p.site.id)}" ${p.site.id === scope ? "selected" : ""}>${escape(p.site.name)}${p.site.id === host.currentSiteId ? ` (${L$3.thisSite})` : ""}</option>`).join("")}
                 </select></label>
             </header>
             <main>
-                ${scope ? `<section><label class="check"><input type="checkbox" data-field="enabled" ${layer.enabled === false ? "" : "checked"}> ${L$2.enabled}</label>
-                    <p class="hint">${L$2.enabledHint}</p></section>` : ""}
-                <section><h3>${L$2.filenames}</h3>${filenameRows}</section>
-                <section><h3>${L$2.network}</h3>
-                    <label class="row"><span>${L$2.timeout}</span><input type="number" min="1" max="120" step="1" data-field="runtime.timeout_ms"
-                        value="${layer.runtime?.timeout_ms ? layer.runtime.timeout_ms / 1e3 : ""}" placeholder="${escape(`${L$2.inherit} ${timeoutFallback}`)}"></label>
+                ${scope ? `<section><label class="check"><input type="checkbox" data-field="enabled" ${layer.enabled === false ? "" : "checked"}> ${L$3.enabled}</label>
+                    <p class="hint">${L$3.enabledHint}</p></section>` : ""}
+                <section><h3>${L$3.filenames}</h3>${filenameRows}</section>
+                <section><h3>${L$3.network}</h3>
+                    <label class="row"><span>${L$3.timeout}</span><input type="number" min="1" max="120" step="1" data-field="runtime.timeout_ms"
+                        value="${layer.runtime?.timeout_ms ? layer.runtime.timeout_ms / 1e3 : ""}" placeholder="${escape(`${L$3.inherit} ${timeoutFallback}`)}"></label>
                 </section>
+                ${hideSection(layer.hide ?? {}, hidden)}
                 ${replies}
-                ${scope ? `<section><h3>${L$2.agent}</h3><p class="hint" data-status="agent">${agentOn ? L$2.agentOn : L$2.agentOff}</p>
-                    <div class="buttons"><button data-action="agent-copy">${L$2.agentCopy}</button>${agentOn ? `<button class="danger" data-action="agent-revoke">${L$2.agentRevoke}</button>` : ""}</div></section>` : ""}
-                <section><h3>${L$2.history}</h3><p class="hint" data-status="history">${L$2.historyCount(history.length, siteCount)}</p>
-                    <div class="buttons">${scope ? `<button data-action="clear-site">${L$2.clearSite}</button>` : ""}
-                    <button class="danger" data-action="clear-all">${L$2.clearAll}</button><button data-action="reset-button">${L$2.resetButton}</button><button class="primary" data-action="open-history">${L$2.manageHistory}</button></div></section>
+                ${scope ? `<section><h3>${L$3.agent}</h3><p class="hint" data-status="agent">${agentOn ? L$3.agentOn : L$3.agentOff}</p>
+                    <div class="buttons"><button data-action="agent-copy">${L$3.agentCopy}</button>${agentOn ? `<button class="danger" data-action="agent-revoke">${L$3.agentRevoke}</button>` : ""}</div></section>` : ""}
+                <section><h3>${L$3.history}</h3><p class="hint" data-status="history">${L$3.historyCount(history.length, siteCount)}</p>
+                    <div class="buttons">${scope ? `<button data-action="clear-site">${L$3.clearSite}</button>` : ""}
+                    <button class="danger" data-action="clear-all">${L$3.clearAll}</button><button data-action="reset-button">${L$3.resetButton}</button><button class="primary" data-action="open-history">${L$3.manageHistory}</button></div></section>
                 ${templates}
-                <section><h3>${L$2.config}</h3><p class="hint">${L$2.configHint}</p>
-                    <div class="buttons"><button data-action="export">${L$2.export}</button>
-                    ${scope ? `<button data-action="reset-site">${L$2.resetSite}</button>` : ""}<button class="danger" data-action="reset-all">${L$2.resetAll}</button></div>
-                    <textarea data-input="import" placeholder="${escape(L$2.importHint)}"></textarea>
-                    <div class="buttons"><button data-action="import">${L$2.import}</button><button data-action="open-history">${L$2.historyBackup}</button></div>
+                <section><h3>${L$3.config}</h3><p class="hint">${L$3.configHint}</p>
+                    <div class="buttons"><button data-action="export">${L$3.export}</button>
+                    ${scope ? `<button data-action="reset-site">${L$3.resetSite}</button>` : ""}<button class="danger" data-action="reset-all">${L$3.resetAll}</button></div>
+                    <textarea data-input="import" placeholder="${escape(L$3.importHint)}"></textarea>
+                    <div class="buttons"><button data-action="import">${L$3.import}</button><button data-action="open-history">${L$3.historyBackup}</button></div>
                 </section>
             </main>
-            <footer><span class="error" role="alert"></span><button data-action="cancel">${L$2.cancel}</button><button class="primary" data-action="save">${L$2.save}</button></footer>
+            <footer><span class="error" role="alert"></span><button data-action="cancel">${L$3.cancel}</button><button class="primary" data-action="save">${L$3.save}</button></footer>
             </div></div>`;
 			updatePreviews();
 		}
@@ -10993,6 +11328,12 @@ details summary { cursor: pointer; color: #d4d4d8; }
 				};
 				else layer[group] = value;
 			}
+			const rules = collectRules();
+			layer.hide = {
+				...layer.hide,
+				rules
+			};
+			openHidden = root.querySelector("[data-list=\"hidden\"]")?.open ?? false;
 			const pruned = prune(layer);
 			if (scope) {
 				if (Object.keys(pruned).length) draft.sites[scope] = pruned;
@@ -11025,18 +11366,49 @@ details summary { cursor: pointer; color: #d4d4d8; }
 			global: prune(draft.global),
 			sites: Object.fromEntries(Object.entries(draft.sites).map(([id, layer]) => [id, prune(layer)]).filter(([, layer]) => Object.keys(layer).length))
 		});
-		async function act(action) {
+		async function act(action, target) {
 			switch (action) {
 				case "cancel":
 					close();
 					return;
 				case "save":
 					collect();
+					checkRules();
 					await host.saveOverrides(overrides());
-					host.notify(L$2.saved);
+					host.notify(L$3.saved);
 					close();
 					host.reload();
 					return;
+				case "rule-add": {
+					collect();
+					const id = `${OWN_RULE}${crypto.randomUUID().slice(0, 8)}`;
+					const layer = layerOf(scope);
+					layer.hide = {
+						...layer.hide,
+						rules: {
+							...layer.hide?.rules,
+							[id]: {
+								name: "",
+								any: []
+							}
+						}
+					};
+					openRules.add(id);
+					await render();
+					root.querySelector(`[data-rule="${id}"] [data-rule-field="name"]`)?.focus();
+					return;
+				}
+				case "rule-delete":
+					collect();
+					delete layerOf(scope).hide?.rules?.[target.dataset.id];
+					await render();
+					return;
+				case "show-again": {
+					const { site, id } = target.dataset;
+					const thread = (await host.hidden(site)).find((entry) => entry.id === id);
+					if (thread) await host.showAgain(thread);
+					break;
+				}
 				case "agent-copy":
 					await host.agentCopyToken(scope);
 					break;
@@ -11047,12 +11419,12 @@ details summary { cursor: pointer; color: #d4d4d8; }
 					await host.clearHistory(scope);
 					break;
 				case "clear-all":
-					if (!confirm(L$2.confirmClearAll)) return;
+					if (!confirm(L$3.confirmClearAll)) return;
 					await host.clearHistory();
 					break;
 				case "reset-button":
 					await host.resetButtonPosition();
-					host.notify(L$2.done);
+					host.notify(L$3.done);
 					return;
 				case "open-history":
 					close();
@@ -11060,15 +11432,16 @@ details summary { cursor: pointer; color: #d4d4d8; }
 					return;
 				case "export":
 					collect();
-					await host.copy(JSON.stringify(overrides(), null, 2));
-					host.notify(L$2.copied);
+					checkRules();
+					await host.copy(await host.exportSettings(overrides()));
+					host.notify(L$3.copied);
 					return;
 				case "import": {
 					const text = root.querySelector("[data-input=\"import\"]").value;
 					const parsed = JSON.parse(text);
-					if (isHistoryBackup(parsed)) throw new Error(L$2.notSettings);
-					await host.saveOverrides(parsed);
-					host.notify(L$2.saved);
+					if (isHistoryBackup(parsed)) throw new Error(L$3.notSettings);
+					await host.importSettings(parsed);
+					host.notify(L$3.saved);
 					close();
 					host.reload();
 					return;
@@ -11078,18 +11451,18 @@ details summary { cursor: pointer; color: #d4d4d8; }
 						...saved,
 						sites: Object.fromEntries(Object.entries(saved.sites).filter(([id]) => id !== scope))
 					});
-					host.notify(L$2.saved);
+					host.notify(L$3.saved);
 					close();
 					host.reload();
 					return;
 				case "reset-all":
-					if (!confirm(L$2.confirmResetAll)) return;
+					if (!confirm(L$3.confirmResetAll)) return;
 					await host.saveOverrides({
 						schema_version: 1,
 						global: {},
 						sites: {}
 					});
-					host.notify(L$2.saved);
+					host.notify(L$3.saved);
 					close();
 					host.reload();
 					return;
@@ -11105,10 +11478,11 @@ details summary { cursor: pointer; color: #d4d4d8; }
 				close();
 				return;
 			}
-			const action = target.closest("[data-action]")?.dataset.action;
+			const pressed = target.closest("[data-action]");
+			const action = pressed?.dataset.action;
 			if (!action || action === "scope") return;
 			fail("");
-			act(action).catch(fail);
+			act(action, pressed).catch(fail);
 		});
 		root.addEventListener("change", (event) => {
 			const target = event.target;
@@ -11120,7 +11494,7 @@ details summary { cursor: pointer; color: #d4d4d8; }
 		root.addEventListener("input", () => updatePreviews());
 		await render();
 	}
-	var L$1 = {
+	var L$2 = {
 		title: t$1("Download history", "下载记录"),
 		site: t$1("Site", "站点"),
 		all: t$1("All sites", "所有站点"),
@@ -11190,19 +11564,19 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 		const key = (record) => `${record.site}:${record.id}`;
 		const visible = () => records.filter((record) => !site || record.site === site).filter((record) => filter === "all" || (filter === "changed" ? updateStatus(record).changed : !updateStatus(record).checked)).sort((a, b) => b.downloadedAt.localeCompare(a.downloadedAt));
 		function chip(record) {
-			if (failures.has(key(record))) return `<span class="chip failed" title="${escape(failures.get(key(record)))}">${L$1.failed}</span>`;
+			if (failures.has(key(record))) return `<span class="chip failed" title="${escape(failures.get(key(record)))}">${L$2.failed}</span>`;
 			const status = updateStatus(record);
-			if (!status.checked) return `<span class="chip unknown">${L$1.unchecked}</span>`;
-			return status.changed ? `<span class="chip changed">${L$1.updated(status.newReplies)}</span>` : `<span class="chip fresh">${L$1.upToDate}</span>`;
+			if (!status.checked) return `<span class="chip unknown">${L$2.unchecked}</span>`;
+			return status.changed ? `<span class="chip changed">${L$2.updated(status.newReplies)}</span>` : `<span class="chip fresh">${L$2.upToDate}</span>`;
 		}
 		function row(record) {
 			const url = host.sourceUrl(record.site, record.id);
 			const here = record.site === host.currentSiteId;
 			return `<tr data-key="${escape(key(record))}">
             <td class="title">${url ? `<a href="${escape(url)}" target="_blank" rel="noopener noreferrer">${escape(record.title)}</a>` : escape(record.title)}
-                <div class="meta">${site ? "" : `${escape(nameOf(record.site))} · `}${L$1.downloaded} ${escape(when(record.downloadedAt))}${record.check ? ` · ${L$1.checkedAt} ${escape(when(record.check.at))}` : ""}</div></td>
+                <div class="meta">${site ? "" : `${escape(nameOf(record.site))} · `}${L$2.downloaded} ${escape(when(record.downloadedAt))}${record.check ? ` · ${L$2.checkedAt} ${escape(when(record.check.at))}` : ""}</div></td>
             <td>${chip(record)}</td>
-            <td class="actions">${here ? `<button data-action="redownload">${L$1.redownload}</button> ` : ""}<button data-action="remove">${L$1.remove}</button></td>
+            <td class="actions">${here ? `<button data-action="redownload">${L$2.redownload}</button> ` : ""}<button data-action="remove">${L$2.remove}</button></td>
         </tr>`;
 		}
 		async function render() {
@@ -11213,27 +11587,27 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 			const list = visible();
 			const canCheck = !!site && site === host.currentSiteId;
 			root.innerHTML = `<style>${DIALOG_STYLE}${EXTRA_STYLE}</style>
-            <div class="overlay"><div class="panel" role="dialog" aria-modal="true" aria-label="${escape(L$1.title)}">
-            <header><h2>📜 ${L$1.title}</h2></header>
+            <div class="overlay"><div class="panel" role="dialog" aria-modal="true" aria-label="${escape(L$2.title)}">
+            <header><h2>📜 ${L$2.title}</h2></header>
             <main>
                 <div class="toolbar">
-                    <label class="check">${L$1.site}<select data-action="site"><option value="">${L$1.all}</option>
+                    <label class="check">${L$2.site}<select data-action="site"><option value="">${L$2.all}</option>
                         ${host.profiles.map((p) => `<option value="${escape(p.site.id)}" ${p.site.id === site ? "selected" : ""}>${escape(p.site.name)}</option>`).join("")}</select></label>
-                    <label class="check">${L$1.show}<select data-action="filter">
-                        <option value="all" ${filter === "all" ? "selected" : ""}>${L$1.every}</option>
-                        <option value="changed" ${filter === "changed" ? "selected" : ""}>${L$1.changed}</option>
-                        <option value="unchecked" ${filter === "unchecked" ? "selected" : ""}>${L$1.unchecked}</option></select></label>
-                    ${canCheck ? `<button class="primary" data-action="check">${L$1.check}</button>` : ""}
+                    <label class="check">${L$2.show}<select data-action="filter">
+                        <option value="all" ${filter === "all" ? "selected" : ""}>${L$2.every}</option>
+                        <option value="changed" ${filter === "changed" ? "selected" : ""}>${L$2.changed}</option>
+                        <option value="unchecked" ${filter === "unchecked" ? "selected" : ""}>${L$2.unchecked}</option></select></label>
+                    ${canCheck ? `<button class="primary" data-action="check">${L$2.check}</button>` : ""}
                 </div>
-                <p class="hint" data-status="summary">${L$1.summary(ofSite.length, changed, unchecked)}</p>
-                ${site && !canCheck ? `<p class="hint">${escape(L$1.checkHere(nameOf(site)))}</p>` : ""}
-                ${list.length ? `<table><tbody>${list.map(row).join("")}</tbody></table>` : `<p class="hint">${L$1.empty}</p>`}
-                <section class="backup"><h3>${L$1.backup}</h3><p class="hint">${L$1.backupHint}</p>
-                    <div class="buttons"><button data-action="export-file">${L$1.exportFile}</button><button data-action="import-file">${L$1.importFile}</button>
+                <p class="hint" data-status="summary">${L$2.summary(ofSite.length, changed, unchecked)}</p>
+                ${site && !canCheck ? `<p class="hint">${escape(L$2.checkHere(nameOf(site)))}</p>` : ""}
+                ${list.length ? `<table><tbody>${list.map(row).join("")}</tbody></table>` : `<p class="hint">${L$2.empty}</p>`}
+                <section class="backup"><h3>${L$2.backup}</h3><p class="hint">${L$2.backupHint}</p>
+                    <div class="buttons"><button data-action="export-file">${L$2.exportFile}</button><button data-action="import-file">${L$2.importFile}</button>
                     <input type="file" accept=".json,application/json" data-input="import-file" hidden></div>
                     <p class="hint" role="status" data-status="backup">${escape(lastBackup)}</p></section>
             </main>
-            <footer><span class="error" role="alert"></span><button data-action="close">${L$1.close}</button></footer>
+            <footer><span class="error" role="alert"></span><button data-action="close">${L$2.close}</button></footer>
             </div></div>`;
 		}
 		const setStatus = (text) => {
@@ -11245,14 +11619,14 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 			checking = controller;
 			const button = root.querySelector("[data-action=\"check\"]");
 			if (button) {
-				button.textContent = L$1.stop;
+				button.textContent = L$2.stop;
 				button.dataset.action = "stop";
 			}
 			const queue = visible().sort((a, b) => (a.check?.at ?? "").localeCompare(b.check?.at ?? ""));
 			try {
 				for (const [index, record] of queue.entries()) {
 					if (controller.signal.aborted) break;
-					setStatus(L$1.checking(index + 1, queue.length));
+					setStatus(L$2.checking(index + 1, queue.length));
 					try {
 						await host.recordCheck(record.site, record.id, await host.check(record.site, record.id));
 						failures.delete(key(record));
@@ -11290,7 +11664,7 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 					if (record) await host.remove(record.site, record.id);
 					break;
 				case "export-file":
-					backupStatus(L$1.exported(await host.exportHistory()));
+					backupStatus(L$2.exported(await host.exportHistory()));
 					return;
 				case "import-file":
 					root.querySelector("[data-input=\"import-file\"]").click();
@@ -11310,8 +11684,8 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 			if (!file) return;
 			const result = await host.importHistory(await file.text());
 			await render();
-			backupStatus(L$1.imported(result));
-			host.notify(L$1.imported(result));
+			backupStatus(L$2.imported(result));
+			host.notify(L$2.imported(result));
 		}
 		const fail = (error) => {
 			const box = root.querySelector(".error");
@@ -11377,6 +11751,9 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 			"conversion_failed": "Failed to convert page: {reason}",
 			"download_failed": "Failed to create ZIP: {error}",
 			"no_files": "No files were successfully downloaded",
+			"thread_hidden": "Hidden on lists: {title}",
+			"thread_shown": "Shown on lists again: {title}",
+			"not_a_thread": "Open a thread first, or use {icon} on its row in a list.",
 			"watch_on": "Watch is on for {site}. Keep a tab of it open; it looks every {minutes} minutes.",
 			"watch_off": "Watch is off for {site}.",
 			"watch_saved": "Watch saved {count} threads from {site}: {titles}",
@@ -11441,6 +11818,7 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 				"open_delay_ms": 120,
 				"close_delay_ms": 250
 			},
+			"hidden": { "list_max": 200 },
 			"position": {
 				"default_right": "20px",
 				"default_top": "25%",
@@ -11518,6 +11896,7 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 		},
 		"menu": {
 			"clear_history": "🗑️ Clear History",
+			"hide_thread": "🙈 Hide this thread on lists, or show it again",
 			"history": "📜 Download History",
 			"reset_stats": "🔄 Reset Stats",
 			"settings": "⚙️ Settings",
@@ -11746,6 +12125,89 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 					"text_format": "bbcode",
 					"reply_url": "{base_url}/home/post/{id}",
 					"page_size": 20
+				},
+				"hide": {
+					"enabled": true,
+					"icon": "🙈",
+					"max_reads": 30,
+					"retry_minutes": 120,
+					"rules": {
+						"citizens": {
+							"enabled": false,
+							"name": "Jobs for citizens or with a security clearance only",
+							"name_zh": "只要公民或要求安全许可的职位",
+							"look_in": "post",
+							"any": [
+								"/\\b(?:must|only|needs?|requires?|required|requiring|limited to|restricted to)\\b(?:U\\.S\\.|[^.。;；]){0,40}\\bcitizen(?:s|ship)?\\b/",
+								"/\\bcitizen(?:s|ship)?\\b[^.。;；]{0,20}\\b(?:only|required|needed|must|mandatory)\\b/",
+								"/\\b(?:security|secret|public trust) clearance\\b/",
+								"/\\bTS\\/SCI\\b/",
+								"/\\bUSC(?: ?(?:or|\\/|和|或) ?GC)? ?only\\b/",
+								"/(?:只|仅|必须|需要|要求|限)[^。；;，,]{0,12}(?:公民|citizen)/",
+								"/(?:公民|citizen)[^。；;，,]{0,8}(?:必须|要求|才(?:能|可|行))/"
+							],
+							"none": [
+								"/(?:不|无|没有?)(?:需要?|要求|限|用|必)[^。；;，,]{0,10}(?:公民|身份|citizen)/",
+								"/\\bno (?:US )?(?:citizenship|(?:security )?clearance)\\b/",
+								"/\\b(?:citizen(?:ship)?|clearance)\\b[^.。;；]{0,20}\\bnot (?:required|needed|necessary)\\b/",
+								"/(?:部分|有些|有的|个别|某些)[^。；;]{0,30}(?:公民|citizen|clearance)/",
+								"/\\bsome (?:roles|positions|teams|jobs|openings)\\b[^.。;；]{0,40}\\b(?:citizen|clearance)/"
+							],
+							"pages": ["/home/forum/198"]
+						},
+						"no-sponsorship": {
+							"enabled": false,
+							"name": "Jobs without visa sponsorship",
+							"name_zh": "不提供签证支持的职位",
+							"look_in": "post",
+							"any": [
+								"/\\b(?:no|not|without|cannot|can.t|unable to|won.t|doesn.t|don.t)\\b[^.。;；]{0,30}\\bsponsor(?:ship|s|ing)?\\b/",
+								"/(?:不|不能|不会|无法|没有|暂不) ?(?:提供|支持|办|给)? ?(?:sponsor|H-?1B|签证|抽签)/",
+								"/(?:green ?card|\\bGC\\b|绿卡)[^.。;；，,]{0,10}(?:\\bonly\\b|required|必须)/",
+								"/(?:只|仅|限|必须)[^。；;，,]{0,12}(?:绿卡|green ?card|\\bGC\\b)/"
+							],
+							"none": [
+								"/\\b(?:can|will|do|does|provides?|offers?|with) (?:visa )?sponsor/",
+								"/(?<![不法没])(?:可以?|能|提供|支持) ?(?:sponsor|H-?1B)/",
+								"/(?:部分|有些|有的|个别|某些)[^。；;]{0,30}(?:sponsor|H-?1B|绿卡)/"
+							],
+							"pages": ["/home/forum/198"]
+						},
+						"outside-us": {
+							"enabled": false,
+							"name": "Jobs outside the US",
+							"name_zh": "不在美国的职位",
+							"look_in": "row",
+							"any": [
+								"加拿大",
+								"欧洲",
+								"澳大利亚",
+								"中国大陆",
+								"亚洲地区",
+								"南美地区"
+							],
+							"none": [
+								"美国",
+								"全球",
+								"湾区",
+								"西雅图",
+								"纽约",
+								"/\\bUSA?\\b/"
+							],
+							"pages": ["/home/forum/198"]
+						}
+					},
+					"post": {
+						"endpoint": "https://api.1point3acres.com/api/v3/home-threads/{thread_id}",
+						"text": "thread.message_bbcode",
+						"text_format": "bbcode",
+						"keep_length": 4e3,
+						"keep_days": 30,
+						"delay": {
+							"min_ms": 1500,
+							"max_ms": 3e3
+						}
+					}
 				},
 				"api": {
 					"thread_endpoint": "https://api.1point3acres.com/api/v3/home-threads/{thread_id}",
@@ -12646,6 +13108,13 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 					"debounce_ms": 100,
 					"timeout_ms": 3e4
 				},
+				"hide": {
+					"enabled": true,
+					"icon": "🙈",
+					"max_reads": 30,
+					"retry_minutes": 120,
+					"rules": {}
+				},
 				"api": {
 					"html_endpoint": "https://hostloc.com/thread-{thread_id}-{page}-1.html",
 					"max_pages": 50,
@@ -12753,6 +13222,13 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 					"poll_ms": 500,
 					"debounce_ms": 100,
 					"timeout_ms": 3e4
+				},
+				"hide": {
+					"enabled": true,
+					"icon": "🙈",
+					"max_reads": 30,
+					"retry_minutes": 120,
+					"rules": {}
 				},
 				"api": {
 					"html_endpoint": "https://bbs.kafan.cn/thread-{thread_id}-{page}-1.html",
@@ -12913,6 +13389,23 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 					"reply_url": "{base_url}/t/{thread_id}/{number}",
 					"page_size": 30
 				},
+				"hide": {
+					"enabled": true,
+					"icon": "🙈",
+					"max_reads": 30,
+					"retry_minutes": 120,
+					"rules": {},
+					"post": {
+						"endpoint": "{base_url}/raw/{thread_id}/1",
+						"text_format": "text",
+						"keep_length": 4e3,
+						"keep_days": 30,
+						"delay": {
+							"min_ms": 1500,
+							"max_ms": 3e3
+						}
+					}
+				},
 				"api": {
 					"raw_endpoint": "{base_url}/raw/{topic_id}?page={page}",
 					"json_endpoint": "{base_url}/t/{topic_id}.json",
@@ -13067,6 +13560,13 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 					"reply_url": "{base_url}/comments/{thread_id}/_/{id}/",
 					"page_size": 100
 				},
+				"hide": {
+					"enabled": true,
+					"icon": "🙈",
+					"max_reads": 30,
+					"retry_minutes": 120,
+					"rules": {}
+				},
 				"api": {
 					"json_endpoint": "{base_url}/by_id/t3_{thread_id}.json?raw_json=1",
 					"thread_endpoint": "{base_url}/comments/{thread_id}.json?raw_json=1&limit=500",
@@ -13181,6 +13681,13 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 					"poll_ms": 500,
 					"debounce_ms": 100,
 					"timeout_ms": 3e4
+				},
+				"hide": {
+					"enabled": true,
+					"icon": "🙈",
+					"max_reads": 30,
+					"retry_minutes": 120,
+					"rules": {}
 				},
 				"api": {
 					"html_endpoint": "https://www.right.com.cn/forum/thread-{thread_id}-{page}-1.html",
@@ -13383,6 +13890,23 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 					"reply_url": "{base_url}/t/{thread_id}/{number}",
 					"page_size": 60
 				},
+				"hide": {
+					"enabled": true,
+					"icon": "🙈",
+					"max_reads": 30,
+					"retry_minutes": 120,
+					"rules": {},
+					"post": {
+						"endpoint": "{base_url}/raw/{thread_id}/1",
+						"text_format": "text",
+						"keep_length": 4e3,
+						"keep_days": 30,
+						"delay": {
+							"min_ms": 1500,
+							"max_ms": 3e3
+						}
+					}
+				},
 				"api": {
 					"raw_endpoint": "{base_url}/raw/{topic_id}?page={page}",
 					"json_endpoint": "{base_url}/t/{topic_id}.json",
@@ -13500,6 +14024,13 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 					"poll_ms": 500,
 					"debounce_ms": 100,
 					"timeout_ms": 3e4
+				},
+				"hide": {
+					"enabled": true,
+					"icon": "🙈",
+					"max_reads": 30,
+					"retry_minutes": 120,
+					"rules": {}
 				},
 				"api": {
 					"thread_endpoint": "{base_url}/api/topics/show.json?id={thread_id}",
@@ -14166,6 +14697,10 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 			l.setUint32(0, 0x504b0506), l.setUint16(8, r(s), 1), l.setUint16(10, r(s), 1), l.setUint32(12, o(d), 1), l.setUint32(16, o(a), 1), yield e(l);
 		}(l, a), l);
 	}
+	var ROOM = {
+		checkbox: 36,
+		button: 24
+	};
 	function initiateDownload(blob, filename, doc = document) {
 		const url = URL.createObjectURL(blob);
 		const anchor = doc.createElement("a");
@@ -14265,7 +14800,11 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 			while (this.refreshAgain && this.active(generation)) {
 				this.refreshAgain = false;
 				const discovered = this.adapter.extractRows();
-				const [records] = await Promise.all([this.services.history(), this.services.marks?.prepare()]);
+				const [records] = await Promise.all([
+					this.services.history(),
+					this.services.marks?.prepare(),
+					this.services.hiding?.prepare(discovered)
+				]);
 				if (!this.active(generation)) return;
 				const current = new Map(discovered.filter((row) => row.element.isConnected).map((row) => [row.id, row]));
 				for (const [id, owned] of this.rows) {
@@ -14281,7 +14820,12 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 					this.rows.set(row.id, owned);
 					this.indicate(owned, records.find((entry) => entry.site === this.adapter.siteId && entry.id === row.id));
 					this.services.marks?.place(owned.wrapper, row.id);
+					owned.visible = this.services.hiding?.place(row, owned.host, owned.wrapper) ?? true;
+					if (!owned.visible) this.selected.delete(row.id);
 				}
+				const { hiding } = this.services;
+				if (hiding?.update()) this.panel?.append(hiding.control);
+				else hiding?.control.remove();
 				this.updateControls();
 			}
 		}
@@ -14290,7 +14834,7 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 			const wrapper = doc.createElement("div");
 			wrapper.className = "markify-checkbox-wrapper";
 			wrapper.dataset.markifyOwned = "row";
-			wrapper.style.cssText = "position:absolute;left:8px;top:50%;transform:translateY(-50%);z-index:20;display:flex;align-items:center;pointer-events:auto;";
+			wrapper.style.cssText = "position:absolute;left:8px;top:50%;transform:translateY(-50%);z-index:20;display:grid;grid-template-columns:min-content min-content;align-items:center;pointer-events:auto;";
 			const checkbox = doc.createElement("input");
 			checkbox.type = "checkbox";
 			checkbox.className = "markify-batch-checkbox";
@@ -14330,11 +14874,12 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 				wrapper,
 				checkbox,
 				position: host.style.position,
-				padding: host.style.paddingLeft
+				padding: host.style.paddingLeft,
+				visible: true
 			};
 			const padding = Number.parseFloat(doc.defaultView?.getComputedStyle?.(host).paddingLeft ?? "") || 0;
 			host.style.position = "relative";
-			host.style.paddingLeft = `${padding + 36}px`;
+			host.style.paddingLeft = `${padding + ROOM.checkbox + (this.services.hiding ? ROOM.button : 0)}px`;
 			host.appendChild(wrapper);
 			return owned;
 		}
@@ -14352,10 +14897,11 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 			indicator.dataset.markifyStatus = status;
 			indicator.textContent = changed ? "✓↻" : "✓";
 			indicator.title = changed ? "Downloaded; updated since" : "Already downloaded";
-			indicator.style.cssText = `color:${changed ? "#f59e0b" : "#22c55e"};margin-left:4px;`;
+			indicator.style.cssText = `color:${changed ? "#f59e0b" : "#22c55e"};margin-left:4px;grid-area:var(--markify-saved, 1/2);`;
 			if (!existing) wrapper.appendChild(indicator);
 		}
 		detach(owned) {
+			this.services.hiding?.release(owned.row, owned.host);
 			owned.wrapper.remove();
 			owned.host.style.position = owned.position;
 			owned.host.style.paddingLeft = owned.padding;
@@ -14368,6 +14914,7 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 			this.observer?.disconnect();
 			clearTimeout(this.timer);
 			this.services.marks?.clear();
+			this.services.hiding?.clear();
 			for (const owned of this.rows.values()) this.detach(owned);
 			this.rows.clear();
 			this.selected.clear();
@@ -14379,14 +14926,14 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 			this.panel = doc.createElement("div");
 			this.panel.id = "markify-batch-panel";
 			this.panel.dataset.markifyOwned = "panel";
-			this.panel.style.cssText = "position:fixed;bottom:80px;right:20px;z-index:10001;background:#1e1e2e;color:#cdd6f4;border-radius:12px;padding:16px 20px;display:flex;gap:12px;align-items:center;";
+			this.panel.style.cssText = "position:fixed;bottom:80px;right:20px;z-index:10001;background:#1e1e2e;color:#cdd6f4;border-radius:12px;padding:16px 20px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;box-sizing:border-box;max-width:calc(100vw - 40px);";
 			this.selectAll = doc.createElement("input");
 			this.selectAll.type = "checkbox";
 			this.selectAll.id = "markify-select-all";
 			this.selectAll.addEventListener("change", () => {
 				if (this.running || !this.active()) return;
 				this.selected.clear();
-				if (this.selectAll?.checked) for (const id of this.rows.keys()) this.selected.add(id);
+				if (this.selectAll?.checked) for (const id of this.visible()) this.selected.add(id);
 				this.updateControls();
 			});
 			const label = doc.createElement("label");
@@ -14401,15 +14948,19 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 			doc.body.append(this.panel);
 			this.updateControls();
 		}
+		visible() {
+			return [...this.rows].filter(([, owned]) => owned.visible).map(([id]) => id);
+		}
 		updateControls() {
 			if (this.button) {
 				if (!this.running) this.button.textContent = `📥 Download Selected (${this.selected.size})`;
 				this.button.disabled = this.running || !this.selected.size || !this.active();
 			}
 			if (this.selectAll) {
-				this.selectAll.checked = this.rows.size > 0 && this.selected.size === this.rows.size;
-				this.selectAll.indeterminate = this.selected.size > 0 && this.selected.size < this.rows.size;
-				this.selectAll.disabled = this.running || !this.rows.size;
+				const visible = this.visible().length;
+				this.selectAll.checked = visible > 0 && this.selected.size === visible;
+				this.selectAll.indeterminate = this.selected.size > 0 && this.selected.size < visible;
+				this.selectAll.disabled = this.running || !visible;
 			}
 			for (const [id, owned] of this.rows) {
 				owned.checkbox.checked = this.selected.has(id);
@@ -14725,7 +15276,7 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 			},
 			{
 				name: "list",
-				description: "Threads shown on the current listing page (feed, category, tag, search, latest), with whether each was downloaded before and, where Markify reads them, whether the user has replied in it.",
+				description: "Threads shown on the current listing page (feed, category, tag, search, latest), with whether each was downloaded before and, where Markify reads them, whether the user has replied in it. Threads the user hid, by hand or by a rule, are included with `hidden` saying why; leave them out unless asked for them.",
 				input: {
 					type: "object",
 					properties: {},
@@ -15091,7 +15642,7 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 	}
 	var MARK = "markify-reply-indicator";
 	var GAP = 6;
-	var L = {
+	var L$1 = {
 		title: (count) => count === 1 ? t$1("You replied here", "你回复过这个帖子") : t$1(`You replied here ${count} times`, `你在这个帖子回复过 ${count} 次`),
 		open: t$1("Open", "查看"),
 		openHint: t$1("Open this reply in a new tab", "在新标签页打开这条回复"),
@@ -15121,10 +15672,8 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 			}
 			const mark = existing ?? this.create(threadId);
 			mark.textContent = replies.length > 1 ? `${this.options.config.icon}${replies.length}` : this.options.config.icon;
-			mark.setAttribute("aria-label", L.title(replies.length));
+			mark.setAttribute("aria-label", L$1.title(replies.length));
 			if (existing) return;
-			wrapper.style.display = "grid";
-			wrapper.style.gridTemplateColumns = "min-content 1fr";
 			wrapper.appendChild(mark);
 		}
 		clear() {
@@ -15137,7 +15686,7 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 			mark.className = MARK;
 			mark.setAttribute("aria-haspopup", "dialog");
 			mark.setAttribute("aria-expanded", "false");
-			mark.style.cssText = `grid-column:1/-1;justify-self:start;appearance:none;background:none;border:0;border-radius:4px;box-shadow:none;margin:0;padding:2px 0;min-width:24px;min-height:24px;color:inherit;font:600 12px/1.2 ${this.options.fontFamily};text-align:left;white-space:nowrap;cursor:pointer;`;
+			mark.style.cssText = `grid-area:var(--markify-replied, 2/1/auto/-1);justify-self:start;appearance:none;background:none;border:0;border-radius:4px;box-shadow:none;margin:0;padding:2px 0;min-width:24px;min-height:24px;color:inherit;font:600 12px/1.2 ${this.options.fontFamily};text-align:left;white-space:nowrap;cursor:pointer;`;
 			mark.addEventListener("pointerenter", (event) => {
 				if (event.pointerType !== "touch") this.later(() => this.open(mark, threadId), this.options.look.open_delay_ms);
 			});
@@ -15260,8 +15809,8 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 			};
 			const card = element("div", "card");
 			card.setAttribute("role", "dialog");
-			card.setAttribute("aria-label", L.title(replies.length));
-			card.append(element("div", "title", L.title(replies.length)));
+			card.setAttribute("aria-label", L$1.title(replies.length));
+			card.append(element("div", "title", L$1.title(replies.length)));
 			for (const reply of replies.slice(0, this.options.config.max_shown)) {
 				const entry = element("div", "reply");
 				const line = element("div", "line");
@@ -15270,17 +15819,17 @@ td.actions button { padding: 4px 10px; font-size: 12px; }
 					timeStyle: "short"
 				}));
 				time.setAttribute("datetime", reply.date);
-				const link = element("a", "open", `${L.open} ↗`);
+				const link = element("a", "open", `${L$1.open} ↗`);
 				link.href = reply.url;
 				link.target = "_blank";
 				link.rel = "noopener";
-				link.title = L.openHint;
+				link.title = L$1.openHint;
 				line.append(time, link);
-				entry.append(line, element("div", "text", reply.text || L.noText));
+				entry.append(line, element("div", "text", reply.text || L$1.noText));
 				card.append(entry);
 			}
 			const hidden = replies.length - this.options.config.max_shown;
-			if (hidden > 0) card.append(element("div", "more", L.more(hidden)));
+			if (hidden > 0) card.append(element("div", "more", L$1.more(hidden)));
 			return card;
 		}
 		style() {
@@ -15301,6 +15850,306 @@ a:hover { text-decoration: underline; }
 a:focus-visible { outline: 2px solid ${colors.link}; outline-offset: 2px; border-radius: 3px; }
 `;
 			return style;
+		}
+	};
+	var HIDDEN_STORAGE_KEY = "markify_hidden_v1";
+	var POSTS_STORAGE_KEY = "markify_posts_v1";
+	var storage = {
+		getValue: async (key, fallback) => GM.getValue(key, fallback),
+		setValue: (key, value) => GM.setValue(key, value)
+	};
+	var writes = Promise.resolve();
+	async function loadMarks(store = storage) {
+		return await store.getValue(HIDDEN_STORAGE_KEY, {});
+	}
+	function addMarks(incoming, store = storage) {
+		const task = writes.catch(() => void 0).then(async () => {
+			const marks = new Map(Object.entries(await loadMarks(store)).map(([site, threads]) => [site, new Map(Object.entries(threads))]));
+			let changed = 0;
+			for (const [site, threads] of Object.entries(incoming)) for (const [id, mark] of Object.entries(threads)) {
+				const here = marks.get(site) ?? new Map();
+				const known = here.get(id);
+				if (known && Date.parse(known.at) >= Date.parse(mark.at)) continue;
+				marks.set(site, here.set(id, mark));
+				changed++;
+			}
+			if (changed) await store.setValue(HIDDEN_STORAGE_KEY, Object.fromEntries([...marks].map(([site, threads]) => [site, Object.fromEntries(threads)])));
+			return changed;
+		});
+		writes = task;
+		return task;
+	}
+	async function markThread(site, id, title, hidden, store = storage) {
+		const known = (await loadMarks(store))[site]?.[id];
+		const at = new Date(Math.max(Date.now(), known ? Date.parse(known.at) + 1 : 0)).toISOString();
+		await addMarks(Object.fromEntries([[site, Object.fromEntries([[id, {
+			hidden,
+			title,
+			at
+		}]])]]), store);
+	}
+	function hiddenThreads(marks, site) {
+		return Object.entries(marks).filter(([id]) => !site || id === site).flatMap(([siteId, threads]) => Object.entries(threads).filter(([, mark]) => mark.hidden).map(([id, { title, at }]) => ({
+			site: siteId,
+			id,
+			title,
+			at
+		}))).sort((a, b) => b.at.localeCompare(a.at));
+	}
+	function withMarks(overrides, marks) {
+		return Object.values(marks).some((threads) => Object.keys(threads).length) ? {
+			...overrides,
+			hidden: marks
+		} : overrides;
+	}
+	function splitBackup(value) {
+		if (typeof value !== "object" || value === null || !("hidden" in value)) return {
+			overrides: value,
+			marks: {}
+		};
+		const { hidden, ...overrides } = value;
+		const entries = (item) => {
+			if (typeof item !== "object" || item === null || Array.isArray(item)) throw new Error("hidden: expected threads by site and id");
+			return Object.entries(item);
+		};
+		return {
+			overrides,
+			marks: Object.fromEntries(entries(hidden).map(([site, threads]) => [site, Object.fromEntries(entries(threads).map(([id, value]) => {
+				const mark = value;
+				if (typeof mark?.hidden !== "boolean" || typeof mark.title !== "string" || typeof mark.at !== "string" || !Number.isFinite(Date.parse(mark.at))) throw new Error(`hidden.${site}.${id}: expected hidden, title and at`);
+				return [id, {
+					hidden: mark.hidden,
+					title: mark.title,
+					at: mark.at
+				}];
+			}))]))
+		};
+	}
+	function hiddenBy(thread, known, config, address) {
+		const mark = known.marks[thread.id];
+		if (mark) return mark.hidden ? { by: "reader" } : void 0;
+		if (known.answered.has(thread.id)) return void 0;
+		const hit = matchHideRules(config.rules, {
+			title: thread.title,
+			row: thread.row,
+			post: known.posts[thread.id]?.text
+		}, address);
+		return hit && {
+			by: "rule",
+			...hit
+		};
+	}
+	function rowText(element) {
+		const parts = [];
+		const walk = (node) => {
+			if (node.nodeType === 3) {
+				if (node.textContent?.trim()) parts.push(node.textContent.trim());
+				return;
+			}
+			if (node.nodeType !== 1 || node.hasAttribute("data-markify-owned")) return;
+			node.childNodes.forEach(walk);
+		};
+		walk(element);
+		return parts.join(" ");
+	}
+	var ONE_POST = [
+		"ACCESS_DENIED",
+		"HTTP_ERROR",
+		"API_REJECTED",
+		"INVALID_RESPONSE"
+	];
+	async function readPosts(ids, profile, host, signal, onRead) {
+		const { post, max_reads, retry_minutes } = profile.hide;
+		let state = await host.load();
+		if (!post || state.pausedUntil && host.now() < Date.parse(state.pausedUntil)) return;
+		const oldest = new Date(host.now() - post.keep_days * 864e5).toISOString();
+		const kept = Object.fromEntries(Object.entries(state.posts).filter(([, entry]) => entry.at >= oldest));
+		state = { posts: kept };
+		onRead(state);
+		let first = true;
+		for (const id of ids.filter((id) => !kept[id]).slice(0, max_reads)) try {
+			if (!first) await host.delay(signal);
+			first = false;
+			if (signal.aborted) return;
+			let text = "";
+			try {
+				text = await fetchFirstPost(id, host.fetcher, profile, { signal });
+			} catch (error) {
+				if (stopsBatch(error) || !ONE_POST.includes(String(error.code))) throw error;
+			}
+			state = { posts: {
+				...state.posts,
+				[id]: {
+					text,
+					at: new Date(host.now()).toISOString()
+				}
+			} };
+			await host.store(state);
+			onRead(state);
+		} catch (error) {
+			if (signal.aborted) return;
+			logger.info(`Posts for the hide rules not read: ${error instanceof Error ? error.message : String(error)}`);
+			if (stopsBatch(error)) await host.store({
+				...state,
+				pausedUntil: new Date(host.now() + retry_minutes * 6e4).toISOString()
+			});
+			return;
+		}
+	}
+	var BUTTON = "markify-hide-button";
+	var NOTE = "markify-hidden-note";
+	var L = {
+		hide: (title) => t$1(`Hide ${title}`, `不再显示：${title}`),
+		hideHint: t$1("Hide this thread on lists", "以后在列表里不显示这个帖子"),
+		byReader: t$1("You hid this", "你隐藏的"),
+		byRule: (name, text) => t$1(`Hidden by the rule “${name}”: ${text}`, `被规则“${name}”隐藏：${text}`),
+		showAgain: t$1("Show again", "恢复显示"),
+		alwaysShow: t$1("Always show this one", "这个帖子一直显示"),
+		count: (count) => t$1(`${count} hidden`, `已隐藏 ${count}`),
+		reading: (count) => t$1(`checking ${count}`, `还在检查 ${count}`),
+		reveal: t$1("Show the hidden threads with the reason", "显示已隐藏的帖子和原因"),
+		conceal: t$1("Hide them again", "重新隐藏")
+	};
+	var RowHider = class {
+		options;
+		control;
+		posts;
+		decided = new Map();
+		shown = new Map();
+		reveal = false;
+		abort = new AbortController();
+		waiting = new Set();
+		asked = new Set();
+		reading = false;
+		constructor(options) {
+			this.options = options;
+			this.control = options.document.createElement("button");
+			this.control.type = "button";
+			this.control.id = "markify-hidden-toggle";
+			this.control.style.cssText = "background:transparent;color:inherit;border:1px solid currentColor;border-radius:8px;padding:10px 14px;font:inherit;cursor:pointer;";
+			this.control.addEventListener("click", () => {
+				this.reveal = !this.reveal;
+				options.refresh();
+			});
+		}
+		async prepare(rows) {
+			const { config, address } = this.options;
+			const looks = rulesNeedPosts(config, address);
+			const { marks, answered } = await this.options.load();
+			if (looks) this.posts ??= await this.options.posts();
+			const posts = this.posts ?? {};
+			this.decided.clear();
+			for (const row of rows) this.decided.set(row.id, hiddenBy({
+				id: row.id,
+				title: row.title,
+				row: rowText(row.element)
+			}, {
+				marks,
+				answered,
+				posts
+			}, config, address));
+			if (!looks) return;
+			const next = rows.map((row) => row.id).filter((id) => !this.decided.get(id) && !marks[id] && !answered.has(id) && !posts[id] && !this.asked.has(id)).slice(0, Math.max(0, config.max_reads - this.asked.size));
+			if (next.length && !this.reading) this.read(next);
+		}
+		async read(ids) {
+			this.reading = true;
+			this.waiting = new Set(ids);
+			for (const id of ids) this.asked.add(id);
+			try {
+				await this.options.read(ids, this.abort.signal, ({ posts }) => {
+					this.posts = posts;
+					for (const id of ids) if (posts[id]) this.waiting.delete(id);
+					if (!this.abort.signal.aborted) this.options.refresh();
+				});
+			} finally {
+				this.reading = false;
+				this.waiting.clear();
+				if (!this.abort.signal.aborted) this.options.refresh();
+			}
+		}
+		place(row, host, wrapper) {
+			const hidden = this.decided.get(row.id);
+			const visible = !hidden || this.reveal;
+			this.placeButton(row, wrapper, !hidden);
+			this.placeNote(row, host, visible ? hidden : void 0);
+			if (visible) this.show(row.element);
+			else {
+				if (!this.shown.has(row.element)) this.shown.set(row.element, row.element.style.display);
+				row.element.style.setProperty("display", "none", "important");
+			}
+			return visible;
+		}
+		release(row, host) {
+			this.show(row.element);
+			this.placeNote(row, host, void 0);
+		}
+		update() {
+			const count = [...this.decided.values()].filter(Boolean).length;
+			const parts = [...count ? [L.count(count)] : [], ...this.waiting.size ? [L.reading(this.waiting.size)] : []];
+			this.control.textContent = `${this.options.config.icon} ${parts.join(" · ")}`;
+			this.control.disabled = !count;
+			this.control.title = this.reveal ? L.conceal : L.reveal;
+			this.control.setAttribute("aria-pressed", String(this.reveal));
+			return parts.length > 0;
+		}
+		clear() {
+			this.abort.abort();
+		}
+		show(element) {
+			const display = this.shown.get(element);
+			if (display === void 0) return;
+			element.style.display = display;
+			this.shown.delete(element);
+		}
+		placeButton(row, wrapper, wanted) {
+			const existing = wrapper.querySelector(`.${BUTTON}`);
+			if (!wanted || existing) {
+				if (!wanted) existing?.remove();
+				return;
+			}
+			const button = this.button(this.options.config.icon, () => this.options.mark(row.id, row.title, true));
+			button.className = BUTTON;
+			button.title = L.hideHint;
+			button.setAttribute("aria-label", L.hide(row.title));
+			button.style.cssText = "grid-area:1/2;background:none;border:0;border-radius:4px;box-shadow:none;margin:0;padding:0;min-width:24px;min-height:24px;font-size:14px;line-height:1;cursor:pointer;";
+			wrapper.style.setProperty("--markify-saved", "2/1");
+			wrapper.style.setProperty("--markify-replied", "2/2");
+			wrapper.firstElementChild.after(button);
+		}
+		placeNote(row, host, hidden) {
+			const existing = [...host.children].find((child) => child.classList.contains(NOTE));
+			if (!hidden) {
+				existing?.remove();
+				return;
+			}
+			const reason = hidden.by === "reader" ? L.byReader : L.byRule(t$1(hidden.name, hidden.name_zh ?? hidden.name), hidden.text);
+			if (existing?.firstChild?.textContent === reason) return;
+			existing?.remove();
+			const { document, fontFamily } = this.options;
+			const note = document.createElement("div");
+			note.className = NOTE;
+			note.dataset.markifyOwned = "hidden";
+			note.dataset.markifyReason = hidden.by === "reader" ? "reader" : hidden.rule;
+			note.style.cssText = `position:relative;z-index:20;grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;margin-top:6px;font:12px/1.5 ${fontFamily};overflow-wrap:anywhere;`;
+			const text = document.createElement("span");
+			text.textContent = reason;
+			const back = this.button(hidden.by === "reader" ? L.showAgain : L.alwaysShow, () => this.options.mark(row.id, row.title, false));
+			back.style.cssText = "background:transparent;color:inherit;border:1px solid currentColor;border-radius:6px;padding:4px 10px;min-height:24px;font:inherit;cursor:pointer;";
+			note.append(text, back);
+			host.append(note);
+		}
+		button(text, act) {
+			const button = this.options.document.createElement("button");
+			button.type = "button";
+			button.textContent = text;
+			for (const event of ["pointerdown", "keydown"]) button.addEventListener(event, (e) => e.stopPropagation());
+			button.addEventListener("click", (event) => {
+				event.preventDefault();
+				event.stopPropagation();
+				act().then(() => this.options.refresh());
+			});
+			return button;
 		}
 	};
 	var WATCH_STORAGE_KEY = "markify_watch_v1";
@@ -15476,7 +16325,10 @@ a:focus-visible { outline: 2px solid ${colors.link}; outline-offset: 2px; border
 				title: pkg?.package?.strings?.app_title_batch || "Markify Batch Download",
 				timeout: notifications?.timeouts?.long || 5e3
 			}),
-			marks: profile.replies?.enabled ? replyMarks(profile.site.id, profile.replies) : void 0
+			marks: profile.replies?.enabled ? replyMarks(profile.site.id, profile.replies) : void 0,
+			hiding: profile.hide.enabled ? rowHider(profile, () => {
+				manager.refresh();
+			}) : void 0
 		});
 		if (generation !== routeGeneration) {
 			manager.destroy();
@@ -15508,6 +16360,82 @@ a:focus-visible { outline: 2px solid ${colors.link}; outline-offset: 2px; border
 			zIndex: ui.ui.position.z_index + 1,
 			fontFamily: ui.ui.style.font_family
 		});
+	}
+	var loadPosts = async (siteId) => (await GM.getValue("markify_posts_v1", {}))[siteId] ?? { posts: {} };
+	var storePosts = async (siteId, state) => {
+		await GM.setValue(POSTS_STORAGE_KEY, {
+			...await GM.getValue(POSTS_STORAGE_KEY, {}),
+			[siteId]: state
+		});
+	};
+	var listAddress = () => window.location.pathname + window.location.search;
+	async function hideKnowledge(siteId) {
+		const [marks, { replies }] = await Promise.all([loadMarks(), loadReplies(siteId)]);
+		return {
+			marks: marks[siteId] ?? {},
+			answered: new Set(replies.map((reply) => reply.threadId))
+		};
+	}
+	function untilVisible(signal) {
+		if (document.visibilityState === "visible" || signal.aborted) return Promise.resolve();
+		return new Promise((resolve) => {
+			const check = () => {
+				if (document.visibilityState !== "visible" && !signal.aborted) return;
+				document.removeEventListener("visibilitychange", check);
+				signal.removeEventListener("abort", check);
+				resolve();
+			};
+			document.addEventListener("visibilitychange", check);
+			signal.addEventListener("abort", check);
+		});
+	}
+	function rowHider(profile, refresh) {
+		const { hide, site: { id: siteId } } = profile;
+		return new RowHider({
+			document,
+			config: hide,
+			address: listAddress(),
+			refresh,
+			fontFamily: ui.ui.style.font_family,
+			load: () => hideKnowledge(siteId),
+			posts: async () => (await loadPosts(siteId)).posts,
+			mark: (id, title, hidden) => markThread(siteId, id, title, hidden),
+			read: (ids, signal, onRead) => navigator.locks.request(`${POSTS_STORAGE_KEY}:${siteId}`, { signal }, () => readPosts(ids, profile, {
+				fetcher: createProfileFetcher(profile),
+				load: () => loadPosts(siteId),
+				store: (state) => storePosts(siteId, state),
+				now: Date.now,
+				delay: async (abort) => {
+					await pause(hide.post.delay, abort);
+					await untilVisible(abort);
+				}
+			}, signal, onRead)).catch((error) => {
+				if (!signal.aborted) console.error("[Markify] Reading posts for the hide rules failed", error);
+			})
+		});
+	}
+	async function toggleHidden() {
+		const route = routeFor(window.location.href);
+		const profile = route ? getProfiles()[route.profileId] : void 0;
+		const say = (text) => GM.notification({
+			text,
+			title: pkg.package.strings.app_title,
+			timeout: notifications.timeouts.medium
+		});
+		if (route?.kind !== "thread" || !route.id || !profile) {
+			say(formatMessage(notifications.messages.not_a_thread, { icon: currentProfile()?.hide.icon }));
+			return;
+		}
+		const title = (await getPageMetadata(window.location.href)).metadata.title;
+		const hidden = !(await loadMarks())[profile.site.id]?.[route.id]?.hidden;
+		await markThread(profile.site.id, route.id, title, hidden);
+		say(formatMessage(hidden ? notifications.messages.thread_hidden : notifications.messages.thread_shown, { title }));
+	}
+	var exportSettings = async (overrides) => JSON.stringify(withMarks(overrides, await loadMarks()), null, 2);
+	async function importSettings(value) {
+		const { overrides, marks } = splitBackup(value);
+		await saveOverrides(overrides);
+		await addMarks(marks);
 	}
 	async function updateReplies(profile) {
 		const { replies: config, site: { id } } = profile;
@@ -15885,14 +16813,29 @@ a:focus-visible { outline: 2px solid ${colors.link}; outline-offset: 2px; border
 				url: () => window.location.href
 			}).extractRows();
 			const done = new Set((await getDownloadHistory()).filter((record) => record.site === profile.site.id).map((record) => record.id));
-			const answered = repliesByThread((await loadReplies(profile.site.id)).replies);
-			return rows.map((row) => ({
-				id: row.id,
-				title: row.title,
-				url: row.url,
-				downloaded: done.has(row.id),
-				...profile.replies?.enabled ? { replied: answered.has(row.id) } : {}
-			}));
+			const known = {
+				...await hideKnowledge(profile.site.id),
+				posts: (await loadPosts(profile.site.id)).posts
+			};
+			return rows.map((row) => {
+				const hidden = profile.hide.enabled ? hiddenBy({
+					id: row.id,
+					title: row.title,
+					row: rowText(row.element)
+				}, known, profile.hide, listAddress()) : void 0;
+				return {
+					id: row.id,
+					title: row.title,
+					url: row.url,
+					downloaded: done.has(row.id),
+					...profile.replies?.enabled ? { replied: known.answered.has(row.id) } : {},
+					...hidden ? { hidden: hidden.by === "reader" ? { by: hidden.by } : {
+						by: hidden.by,
+						rule: hidden.name,
+						text: hidden.text
+					} } : {}
+				};
+			});
 		},
 		async replies() {
 			const profile = currentProfile();
@@ -16148,6 +17091,12 @@ a:focus-visible { outline: 2px solid ${colors.link}; outline-offset: 2px; border
 			currentSiteId: builtIn.find((profile) => profile.site.origins.includes(window.location.origin))?.site.id,
 			loadOverrides,
 			saveOverrides,
+			exportSettings,
+			importSettings,
+			hidden: async (siteId) => hiddenThreads(await loadMarks(), siteId),
+			hiddenListMax: ui.ui.hidden.list_max,
+			showAgain: (thread) => markThread(thread.site, thread.id, thread.title, false),
+			threadUrl: (siteId, id) => threadUrl(compiledConfig.adapters[siteId], id),
 			agentEnabled: async (siteId) => !!await agentHost.token(siteId),
 			agentCopyToken: (siteId) => agentApiMenu("token", getProfiles()[siteId] ?? compiledConfig.adapters[siteId]),
 			agentRevoke: (siteId) => agentApiMenu("disable", getProfiles()[siteId] ?? compiledConfig.adapters[siteId]),
@@ -16222,7 +17171,7 @@ a:focus-visible { outline: 2px solid ${colors.link}; outline-offset: 2px; border
 			});
 		});
 		GM.registerMenuCommand("📤 Export Configuration", async () => {
-			await GM.setClipboard(JSON.stringify(await loadOverrides(), null, 2), "text");
+			await GM.setClipboard(await exportSettings(await loadOverrides()), "text");
 			GM.notification({
 				text: "Settings copied to the clipboard. The download history is not included: export it on the Download History page.",
 				title: "Markify",
@@ -16233,7 +17182,7 @@ a:focus-visible { outline: 2px solid ${colors.link}; outline-offset: 2px; border
 			const value = prompt("Paste exported Markify configuration JSON:");
 			if (!value) return;
 			try {
-				await saveOverrides(parseSettingsBackup(value));
+				await importSettings(parseSettingsBackup(value));
 				GM.notification({
 					text: "Configuration saved. Reloading the page.",
 					title: "Markify",
@@ -16263,6 +17212,7 @@ a:focus-visible { outline: 2px solid ${colors.link}; outline-offset: 2px; border
 		GM.registerMenuCommand("🤖 AI Console API: turn off and revoke token (this site)", () => agentApiMenu("disable"));
 		const agentSite = currentProfile();
 		if (agentSite && await agentHost.token(agentSite.site.id)) installAgentApiOnce();
+		if (agentSite?.hide.enabled) GM.registerMenuCommand(pkg.package.menu.hide_thread, () => toggleHidden().catch((error) => console.error("[Markify] Hiding the thread failed", error)));
 		if (agentSite?.watch) GM.registerMenuCommand(agentSite.watch.enabled ? pkg.package.menu.watch_off : pkg.package.menu.watch_on, () => toggleWatch(agentSite));
 		await createDownloadButton();
 		new NavigationController({
