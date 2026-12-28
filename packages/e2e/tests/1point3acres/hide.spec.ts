@@ -176,7 +176,7 @@ test.describe('rules on a board', () => {
     });
 
     test('a rate limit stops the reading at once and keeps it off for a while', async ({ markify, page }) => {
-        setRules(markify, ID, { 'user-a': { name: 'Strings', when: '"nylon" or post contains "nylon"' } });
+        setRules(markify, ID, { 'user-a': { name: 'Strings', when: 'anywhere contains "nylon"' } });
         markify.intercept(posts, () => ({ status: 429, body: '', contentType: 'text/plain' }));
         await markify.open(BOARD);
         await expect.poll(() => (markify.store.get('markify_posts_v1') as any)?.[ID]?.pausedUntil).toBeTruthy();

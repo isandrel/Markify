@@ -41,6 +41,10 @@ describe('what a rule means', () => {
         expect(meets('guitar and post contains "x"')).toBeUndefined();
         expect(meets('piano or post contains "x"')).toBeUndefined();
         expect(meets('guitar and post contains "x"', { ...facts, post: 'an x here' })).toBe(true);
+        expect(meets('anywhere contains "guitar"')).toBe(true);
+        expect(meets('anywhere contains "x"')).toBeUndefined();
+        expect(meets('anywhere contains "x"', { ...facts, post: 'an x here' })).toBe(true);
+        expect(meets('anywhere contains "x"', { ...facts, post: 'nothing' })).toBe(false);
     });
 
     test('says what it met and what stands around it', () => {
@@ -94,7 +98,7 @@ describe('the text of a rule', () => {
             expect(parseRule(formatRule(rule))).toEqual(rule);
         }
     });
-    test('names its fields', () => expect(fieldsOf(parseRule('guitar and not (post contains "a" or replies > 3 or guitar)')).sort()).toEqual(['post', 'replies', 'text']));
+    test('names its fields', () => expect(fieldsOf(parseRule('guitar and not (anywhere contains "a" or replies > 3 or guitar)')).sort()).toEqual(['post', 'replies', 'text']));
 });
 
 describe('rules of the first version', () => {
@@ -102,7 +106,7 @@ describe('rules of the first version', () => {
         const old = { enabled: true, name: 'Music', any: ['guitar', '/pianos?|a/b/'], none: ['bass'], pages: ['/forum/9'] };
         expect(upgradeRule(old)).toEqual({ enabled: true, name: 'Music', pages: ['/forum/9'], when: '("guitar" or text matches /pianos?|a\\/b/) and not "bass"' });
         expect(upgradeRule({ ...old, look_in: 'title', none: [] })).toMatchObject({ when: 'title contains "guitar" or title matches /pianos?|a\\/b/' });
-        expect(upgradeRule({ name: 'x', any: ['guitar'], look_in: 'post' })).toEqual({ name: 'x', when: '"guitar" or post contains "guitar"' });
+        expect(upgradeRule({ name: 'x', any: ['guitar'], look_in: 'post' })).toEqual({ name: 'x', when: 'anywhere contains "guitar"' });
     });
     test('others stay as they are', () => {
         const rule = { name: 'x', when: '"a"' };

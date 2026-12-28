@@ -27,7 +27,7 @@ describe('hide rules', () => {
     });
 
     test('only on its lists; a board number is not found inside a longer one', () => {
-        const hide = own({ when: 'guitar or post contains "guitar"', pages: ['/home/forum/160'] });
+        const hide = own({ when: 'anywhere contains "guitar"', pages: ['/home/forum/160'] });
         for (const address of ['/home/forum/160', '/home/forum/160/', BOARD]) expect(matchHideRules(hide.rules, thread('A guitar'), address).hit?.rule).toBe('user-a');
         for (const address of ['/home/forum/1600', '/home/forum/145', '/home/favorite']) expect(matchHideRules(hide.rules, thread('A guitar'), address)).toEqual({});
         expect(rulesNeedPosts(hide, '/home/forum/145')).toBe(false);

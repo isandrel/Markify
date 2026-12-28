@@ -30,6 +30,8 @@ export function comparable(facts: ThreadFacts): ThreadFacts {
 }
 
 function compare({ field, op, values }: RuleTest, facts: ThreadFacts): Verdict {
+    const { of } = ruleFields[field];
+    if (of) return evaluateRule({ any: of.map(part => ({ field: part, op, values })) }, facts);
     const known = facts[field];
     const operator = ruleOperators[op];
     if (known === undefined) return { met: undefined };

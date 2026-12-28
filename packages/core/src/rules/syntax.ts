@@ -96,9 +96,9 @@ export function formatRule(node: RuleNode): string {
     return field === 'text' && op === 'contains' ? list : `${field} ${op} ${list}`;
 }
 
-/** Every field a rule looks at. */
+/** Every field a rule looks at; of one made of others, those. */
 export function fieldsOf(node: RuleNode): RuleField[] {
-    if ('field' in node) return [node.field];
+    if ('field' in node) return [...ruleFields[node.field].of ?? [node.field]];
     const parts = 'all' in node ? node.all : 'any' in node ? node.any : [node.not];
     return [...new Set(parts.flatMap(fieldsOf))];
 }

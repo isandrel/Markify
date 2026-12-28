@@ -5,18 +5,25 @@
 export interface Label { en: string; zh: string }
 export type FieldKind = 'text' | 'number';
 
-/** `from: 'row'`: read from the list where a layout says how (`[batch.layouts.fields]`). */
+interface Field {
+    kind: FieldKind;
+    /** `row`: read where a layout says how (`[batch.layouts.fields]`). `fields`: whatever stands in one of those in `of`. */
+    from: 'list' | 'row' | 'post' | 'fields';
+    of?: readonly string[];
+    label: Label;
+}
 const fields = {
     text: { kind: 'text', from: 'list', label: { en: 'Anything on the list', zh: '列表上的任何内容' } },
+    anywhere: { kind: 'text', from: 'fields', of: ['text', 'post'], label: { en: 'The list or the first post', zh: '列表或正文' } },
     title: { kind: 'text', from: 'list', label: { en: 'Title', zh: '标题' } },
     post: { kind: 'text', from: 'post', label: { en: 'First post', zh: '正文' } },
     region: { kind: 'text', from: 'row', label: { en: 'Region', zh: '地区' } },
     author: { kind: 'text', from: 'row', label: { en: 'Author', zh: '作者' } },
     board: { kind: 'text', from: 'row', label: { en: 'Board', zh: '板块' } },
     replies: { kind: 'number', from: 'row', label: { en: 'Replies', zh: '回复数' } },
-} as const satisfies Record<string, { kind: FieldKind; from: 'list' | 'row' | 'post'; label: Label }>;
+} as const satisfies Record<string, Field>;
 export type RuleField = keyof typeof fields;
-export const ruleFields: Record<RuleField, { kind: FieldKind; from: 'list' | 'row' | 'post'; label: Label }> = fields;
+export const ruleFields: Record<RuleField, Omit<Field, 'of'> & { of?: readonly RuleField[] }> = fields;
 export const ruleFieldNames = Object.keys(fields) as RuleField[];
 export type RowField = { [K in RuleField]: (typeof fields)[K]['from'] extends 'row' ? K : never }[RuleField];
 export const rowFieldNames = ruleFieldNames.filter((name): name is RowField => fields[name].from === 'row');

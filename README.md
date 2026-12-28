@@ -105,6 +105,7 @@ On every list Markify puts checkboxes on, a thread can be taken away for good.
 | --- | --- |
 | `text` | everything the list shows of a thread, title included; `"guitar"` alone means the same as `text contains "guitar"` |
 | `title`, `post` | the title; the first post |
+| `anywhere` | `text` or `post` |
 | `author`, `board`, `region`, `replies` | the same, where a list shows them and Markify can tell them apart ([sites](#sites-and-fields)) |
 
 | Compare | Meaning |
