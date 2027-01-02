@@ -65,6 +65,16 @@ describe('a saved 1Point3Acres thread', () => {
         expect(opened.markdown).not.toContain('Earlier version');
     });
 
+    test('a note about a part left out is not an edit, and comes and goes with the export', async () => {
+        const note = '*Not included: poll (Markify cannot convert this part yet).*';
+        const [plain, noted] = [await exported('Hello', [reply(1, 'one')]), await exported(`Hello\n\n${note}`, [reply(1, 'one')])];
+        for (const [from, to] of [[plain, noted], [noted, plain]]) {
+            const { markdown, changes } = await update(from, to);
+            expect(changes).toMatchObject({ edited: [], openingEdited: false });
+            expect(markdown.includes('Not included')).toBe(to === noted);
+        }
+    });
+
     test('keeps fields and tags added to the note', async () => {
         const saved = (await exported('Hello', [])).replace('tags:\n', 'rating: 5\ntags:\n  - mine\n');
         const { markdown } = await update(saved, await exported('Hello', []));
@@ -80,6 +90,17 @@ test('a Discourse topic is compared by post number', () => {
     const { markdown, changes } = updateSnapshot(saved, topic('amy | 2026-01-01 00:00:00 UTC | #1\n\nDeal', 'cat | 2026-01-01 00:00:00 UTC | #3\n\nThanks', 'dan | 2026-01-02 00:00:00 UTC | #4\n\nNew'), rules, texts, dates);
     expect(changes).toMatchObject({ added: ['4'], removed: ['2'], edited: [], unchanged: 2 });
     expect(markdown.indexOf('Gone soon')).toBeLessThan(markdown.indexOf('#3'));
+});
+
+test('posts a Discourse export could not get are kept, not taken for removed', () => {
+    const post = (number: number) => `amy | 2026-01-01 00:00:00 UTC | #${number}\n\ntext ${number}`;
+    const current = `*Not included: posts ×1 (reason).*\n\n${post(1)}\n\n${post(3)}`;
+    for (const site of ['uscardforum', 'linuxdo']) {
+        const { markdown, changes } = updateSnapshot([1, 2, 3].map(post).join('\n\n'), current, config.adapters[site].snapshot!, texts, dates);
+        expect(changes).toMatchObject({ removed: [], unconfirmed: ['2'], openingEdited: false });
+        expect(markdown).toContain('text 2');
+        expect(markdown).not.toContain('No longer on the site');
+    }
 });
 
 test('a Reddit comment that was deleted keeps its text', async () => {

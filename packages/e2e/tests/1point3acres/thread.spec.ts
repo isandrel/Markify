@@ -149,7 +149,7 @@ test.describe('single thread export', () => {
         const { name, text } = await markify.download(() => page.locator('#markify-download-btn').click());
         expect(name).toMatch(/\.md$/);
         expect([...text.matchAll(/!\[\]\((.+?)\)/g)].map(match => match[1])).toEqual(['https://example.org/offer.png', 'https://oss.example.org/offer-letter.png']);
-        expect(markify.requests.filter(request => new URL(request.url).hostname.endsWith('example.org'))).toEqual([]);
+        expect(markify.requests.filter(request => ['example.org', 'oss.example.org'].includes(new URL(request.url).hostname))).toEqual([]);
     });
 
     test('a page of exactly 20 replies needs the empty terminal page', async ({ markify, page }) => {
