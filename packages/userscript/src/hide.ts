@@ -3,8 +3,9 @@
  * the rules that look into them, and the decision for one thread. `row-hiding.ts`
  * draws it. Everything here stays in the userscript's storage on this device.
  */
-import { fetchFirstPost, logger, matchHideRules, stopsBatch } from '@markify/core';
-import type { AdapterConfig, HideHit, HttpFetcher } from '@markify/core';
+import { fetchFirstPost, logger, matchHideRules, readCount, ruleFields, stopsBatch } from '@markify/core';
+import type { AdapterConfig, HideHit, HttpFetcher, RowField, ThreadFacts } from '@markify/core';
+import type { BatchRow } from './batch/BatchDownloadManager';
 
 export const HIDDEN_STORAGE_KEY = 'markify_hidden_v1';
 export const POSTS_STORAGE_KEY = 'markify_posts_v1';
@@ -100,13 +101,27 @@ export interface HideKnowledge {
     answered: ReadonlySet<string>;
 }
 
+/** A thread as a list shows it. */
+export type ListedRow = Pick<BatchRow, 'id' | 'title' | 'element' | 'fields'>;
+/** What the rules can look at. A post without text (closed to the reader, or only pictures) says nothing either way. */
+export function threadFacts(row: ListedRow, posts: HideKnowledge['posts']): ThreadFacts {
+    const fields = Object.entries(row.fields ?? {}).map(([name, value]) => [name, ruleFields[name as RowField].kind === 'number' ? readCount(value) : value]);
+    return { ...Object.fromEntries(fields), title: row.title, text: [row.title, rowText(row.element)], post: posts[row.id]?.text || undefined };
+}
+
+export interface HideDecision {
+    hidden?: Hidden;
+    /** A rule would know more from the first post, and it was not read yet. */
+    needsPost?: boolean;
+}
 /** Whether to hide a thread on the list at `address`: the reader's own mark first, then the rules. */
-export function hiddenBy(thread: { id: string; title: string; row: string }, known: HideKnowledge, config: AdapterConfig['hide'], address: string): Hidden | undefined {
-    const mark = known.marks[thread.id];
-    if (mark) return mark.hidden ? { by: 'reader' } : undefined;
-    if (known.answered.has(thread.id)) return undefined;
-    const hit = matchHideRules(config.rules, { title: thread.title, row: thread.row, post: known.posts[thread.id]?.text }, address);
-    return hit && { by: 'rule', ...hit };
+export function decide(row: ListedRow, known: HideKnowledge, config: AdapterConfig['hide'], address: string): HideDecision {
+    const mark = known.marks[row.id];
+    if (mark) return mark.hidden ? { hidden: { by: 'reader' } } : {};
+    if (known.answered.has(row.id)) return {};
+    const { hit, needsPost } = matchHideRules(config.rules, threadFacts(row, known.posts), address);
+    if (hit) return { hidden: { by: 'rule', ...hit } };
+    return needsPost && !known.posts[row.id] ? { needsPost } : {};
 }
 
 /** The text a row shows, without what Markify put there. Parts of it are kept apart. */

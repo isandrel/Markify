@@ -59,7 +59,8 @@ export function discourseRows(spec: DiscourseSpec, ids: string[]): string {
             + `<td class="main-link topic-list-data"><span class="link-top-line">`
             + `<a href="/t/${slug(topic.title)}/${id}" class="title raw-link raw-topic-link" data-topic-id="${id}">${escape(topic.title)}</a>`
             + `</span><div class="link-bottom-line"><span class="badge-category__name">${escape(topic.category)}</span></div></td>`
-            + `<td class="num posts-map">${topic.pages.length * 20}</td>`
+            + `<td class="posters topic-list-data"><a href="/u/x" data-user-card="${topic.author ?? (topic.pages[0]?.split(' ')[0] || 'someone')}"></a><a href="/u/y" class="latest" data-user-card="last_one"></a></td>`
+            + `<td class="num posts-map posts topic-list-data"><button class="btn-link posts-map badge-posts"><span class="number">${topic.pages.length * 20}</span></button></td>`
             + `<td class="num activity topic-list-data age"><a class="post-activity" href="/t/${slug(topic.title)}/${id}/last">`
             + `<span class="relative-date" data-time="${Date.parse(topic.updated ?? DEFAULT_UPDATED)}">1d</span></a></td></tr>`;
     }).join('');

@@ -1,72 +1,60 @@
 /**
  * Rules for threads a reader does not want on lists. They read what the list already
  * shows; a rule may also look into the first post, which costs one light request per
- * thread. Plain word and pattern matching, so the same post always gets the same answer.
+ * thread. Plain comparisons (`rules/`), so the same post always gets the same answer.
  */
 import type { AdapterConfig } from '../config';
 import { interpolate } from '../config';
 import { ConversionError } from '../errors';
+import { comparable, evaluateRule, fieldsOf, parseRule, type RuleNode, type ThreadFacts } from '../rules';
 import type { ApiConversionContext, HttpFetcher } from '../types';
 import { readableText } from '../utils/readable';
 import { parseJson, readPath, request, requestOptions, requireOk } from './protocol';
 
 export type HideConfig = AdapterConfig['hide'];
 export type HideRules = HideConfig['rules'];
-export interface ThreadTexts {
-    title: string;
-    /** Everything the row shows. */
-    row: string;
-    /** The first post, once it was read. */
-    post?: string;
+/** Which rule hides a thread, and what it met with some of what stands around it. `text` is empty when the rule only says what is not there. */
+export interface HideHit { rule: string; name: string; text: string }
+export interface HideAnswer {
+    hit?: HideHit;
+    /** No rule hides the thread so far, and one of them would know more from its first post. */
+    needsPost?: boolean;
 }
-/** Which rule hides a thread, and the words it met with some of what stands around them. */
-export interface HideHit { rule: string; name: string; name_zh?: string; text: string }
 
-/** Characters shown on either side of the words a rule met. */
-const AROUND = 30;
-const patterns = new Map<string, RegExp>();
-
-/** Full-width letters and line breaks do not keep words from being found. */
-const normal = (text: string): string => text.normalize('NFKC').replace(/\s+/g, ' ');
 const literal = (text: string): string => text.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
-
-function patternOf(words: string): RegExp {
-    let pattern = patterns.get(words);
-    if (!pattern) patterns.set(words, pattern = new RegExp(/^\/(.+)\/$/.exec(words)?.[1] ?? literal(normal(words)), 'iu'));
-    return pattern;
-}
-
-function find(texts: readonly string[], words: readonly string[]): string | undefined {
-    for (const text of texts) for (const entry of words) {
-        const match = patternOf(entry).exec(text);
-        if (!match) continue;
-        const [start, end] = [match.index - AROUND, match.index + match[0].length + AROUND];
-        return `${start > 0 ? '…' : ''}${text.slice(Math.max(0, start), end).trim()}${end < text.length ? '…' : ''}`;
-    }
-    return undefined;
-}
-
-/** Whether a list's address holds one of `pages`; `/forum/19` is not found in `/forum/198`. */
-function onPage(pages: readonly string[], address: string): boolean {
+/** Whether a rule for `pages` is used on the list at `address`; `/forum/16` is not found in `/forum/160`. */
+export function usedOn(pages: readonly string[], address: string): boolean {
     return !pages.length || pages.some(page => new RegExp(literal(page) + (/\w$/.test(page) ? '(?![\\w-])' : ''), 'iu').test(address));
 }
 
-const active = (rules: HideRules, address: string) => Object.entries(rules).filter(([, rule]) => rule.enabled && onPage(rule.pages, address));
+interface ReadRule { node: RuleNode; post: boolean }
+const read = new Map<string, ReadRule>();
+function readRule(when: string): ReadRule {
+    let rule = read.get(when);
+    if (!rule) {
+        const node = parseRule(when);
+        read.set(when, rule = { node, post: fieldsOf(node).includes('post') });
+    }
+    return rule;
+}
+const active = (rules: HideRules, address: string) => Object.entries(rules).filter(([, rule]) => rule.enabled && usedOn(rule.pages, address));
 
 /** The first rule that hides the thread on the list at `address`. */
-export function matchHideRules(rules: HideRules, thread: ThreadTexts, address: string): HideHit | undefined {
-    const title = normal(thread.title);
-    const texts = { title: [title], row: [title, normal(thread.row)], post: [title, normal(thread.row), normal(thread.post ?? '')] };
-    for (const [id, rule] of active(rules, address)) {
-        const text = find(texts[rule.look_in], rule.any);
-        if (text !== undefined && find(texts[rule.look_in], rule.none) === undefined) return { rule: id, name: rule.name, name_zh: rule.name_zh, text };
+export function matchHideRules(rules: HideRules, thread: ThreadFacts, address: string): HideAnswer {
+    const facts = comparable(thread);
+    let needsPost = false;
+    for (const [id, { name, when }] of active(rules, address)) {
+        const { node, post } = readRule(when);
+        const { met, text = '' } = evaluateRule(node, facts);
+        if (met) return { hit: { rule: id, name, text } };
+        needsPost ||= met === undefined && post && facts.post === undefined;
     }
-    return undefined;
+    return needsPost ? { needsPost } : {};
 }
 
 /** Whether any rule on this list looks into posts, so that it is worth asking for them. */
 export function rulesNeedPosts(config: HideConfig, address: string): boolean {
-    return !!config.post && config.max_reads > 0 && active(config.rules, address).some(([, rule]) => rule.look_in === 'post');
+    return !!config.post && config.max_reads > 0 && active(config.rules, address).some(([, { when }]) => readRule(when).post);
 }
 
 /** The beginning of a thread's first post as plain text: one request. */

@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { loadConfigFromDisk } from '@markify/core/config/disk';
 import { applyUserOverrides } from '@markify/core/config';
-import { HIDDEN_STORAGE_KEY, addMarks, hiddenBy, hiddenThreads, loadMarks, markThread, readPosts, splitBackup, withMarks, type PostsState, type ValueStorage } from '../src/hide';
+import { HIDDEN_STORAGE_KEY, addMarks, decide, hiddenThreads, loadMarks, markThread, readPosts, splitBackup, threadFacts, withMarks, type PostsState, type ValueStorage } from '../src/hide';
 
 const { adapters } = loadConfigFromDisk();
-const profile = applyUserOverrides(adapters, { schema_version: 1, sites: { '1point3acres': { hide: { max_reads: 3, rules: { citizens: { enabled: true } } } } } })['1point3acres'];
-const BOARD = '/home/forum/198';
+const profile = applyUserOverrides(adapters, { schema_version: 1, sites: { '1point3acres': { hide: { max_reads: 3, rules: { 'user-a': { name: 'Mine', when: 'guitar or post contains "guitar"' } } } } } })['1point3acres'];
+const BOARD = '/home/forum/160';
 const memory = (): ValueStorage & { data: Map<string, unknown> } => {
     const data = new Map<string, unknown>();
     return { data, getValue: async (key, fallback) => data.get(key) ?? fallback, setValue: async (key, value) => { data.set(key, value); } };
@@ -40,16 +40,24 @@ describe('threads hidden by hand', () => {
 });
 
 describe('the decision for a thread', () => {
-    const thread = { id: '1', title: 'US citizens only', row: '' };
+    const element = { nodeType: 1, childNodes: [{ nodeType: 3, textContent: ' Music shop ' }], hasAttribute: () => false } as unknown as HTMLElement;
+    const row = (title: string, fields = {}) => ({ id: '1', title, element, fields });
     const known = { marks: {}, posts: {}, answered: new Set<string>() };
     test('the reader\'s own word, then an answered thread stays, then the rules', () => {
-        expect(hiddenBy(thread, known, profile.hide, BOARD)).toMatchObject({ by: 'rule', rule: 'citizens', text: 'US citizens only' });
-        expect(hiddenBy(thread, { ...known, answered: new Set(['1']) }, profile.hide, BOARD)).toBeUndefined();
-        expect(hiddenBy(thread, { ...known, marks: { 1: mark(false, 1) } }, profile.hide, BOARD)).toBeUndefined();
-        expect(hiddenBy(thread, { ...known, marks: { 1: mark(true, 1) }, answered: new Set(['1']) }, profile.hide, '/')).toEqual({ by: 'reader' });
-        const plain = { ...thread, title: 'Hiring' };
-        expect(hiddenBy(plain, known, profile.hide, BOARD)).toBeUndefined();
-        expect(hiddenBy(plain, { ...known, posts: { 1: { text: 'Must be a US citizen' } } }, profile.hide, BOARD)).toMatchObject({ text: 'Must be a US citizen' });
+        const guitar = row('A guitar');
+        expect(decide(guitar, known, profile.hide, BOARD)).toEqual({ hidden: { by: 'rule', rule: 'user-a', name: 'Mine', text: 'A guitar' } });
+        expect(decide(guitar, { ...known, answered: new Set(['1']) }, profile.hide, BOARD)).toEqual({});
+        expect(decide(guitar, { ...known, marks: { 1: mark(false, 1) } }, profile.hide, BOARD)).toEqual({});
+        expect(decide(guitar, { ...known, marks: { 1: mark(true, 1) }, answered: new Set(['1']) }, profile.hide, '/')).toEqual({ hidden: { by: 'reader' } });
+    });
+    test('the first post is wanted once; one without text leaves the thread on the list', () => {
+        const other = row('For sale');
+        expect(decide(other, known, profile.hide, BOARD)).toEqual({ needsPost: true });
+        expect(decide(other, { ...known, posts: { 1: { text: 'An old guitar' } } }, profile.hide, BOARD).hidden).toMatchObject({ text: 'An old guitar' });
+        for (const text of ['', 'A piano']) expect(decide(other, { ...known, posts: { 1: { text } } }, profile.hide, BOARD)).toEqual({});
+    });
+    test('what the list shows becomes text and numbers', () => {
+        expect(threadFacts(row('T', { author: 'mia', replies: '1.2k' }), {})).toEqual({ title: 'T', text: ['T', 'Music shop'], author: 'mia', replies: 1200, post: undefined });
     });
 });
 

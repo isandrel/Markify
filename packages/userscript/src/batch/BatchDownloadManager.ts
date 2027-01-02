@@ -1,6 +1,6 @@
 import { downloadZip } from 'client-zip';
 import { applyFilenameTemplate, stopsBatch } from '@markify/core';
-import type { FilenameContext } from '@markify/core';
+import type { FilenameContext, RowField } from '@markify/core';
 import { getDownloadHistory, markManyAsDownloaded, updateStatus, type DownloadRecord } from '../utils/download-history';
 
 type HistoryRecord = Pick<DownloadRecord, 'id' | 'site'> & Partial<Pick<DownloadRecord, 'downloadedAt' | 'replies' | 'check'>>;
@@ -11,6 +11,8 @@ export interface BatchRow extends BatchItem {
     link: HTMLAnchorElement;
     /** ISO time of the thread's last activity, when the listing shows it. */
     activity?: string;
+    /** What the listing shows of the fields a hide rule can look at. */
+    fields?: Partial<Record<RowField, string>>;
 }
 export interface BatchCapability {
     readonly siteId: string;

@@ -91,6 +91,12 @@ title_selector = "shreddit-post"
 title_attribute = "post-title"
 exclude_selectors = ["#right-sidebar-container", "aside"]
 
+# What a hide rule can look at
+[batch.layouts.fields]
+author  = { selector = "shreddit-post", attribute = "author" }
+board   = { selector = "shreddit-post", attribute = "subreddit-prefixed-name" }
+replies = { selector = "shreddit-post", attribute = "comment-count" }
+
 # Old Reddit: a.title can point off-site for link posts; a.comments is the post.
 [[batch.layouts]]
 name = "old-sitetable"
@@ -100,6 +106,12 @@ row_selector = ".thing.link"
 link_selector = "a.comments"
 title_selector = "a.title"
 exclude_selectors = [".promoted", ".side"]
+
+# On the row itself
+[batch.layouts.fields]
+author  = { attribute = "data-author" }
+board   = { attribute = "data-subreddit" }
+replies = { attribute = "data-comments-count" }
 
 [api]
 thread_endpoint = "{base_url}/comments/{thread_id}.json?raw_json=1&limit=500"                                            # The post and its comment tree
