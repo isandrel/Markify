@@ -10,7 +10,7 @@
     },
     "packages/cli": {
       "name": "@markify/cli",
-      "version": "0.0.7",
+      "version": "0.0.8",
       "bin": {
         "markify": "src/index.ts",
       },
@@ -25,7 +25,7 @@
     },
     "packages/core": {
       "name": "@markify/core",
-      "version": "0.0.7",
+      "version": "0.0.8",
       "dependencies": {
         "@bbob/html": "^4.5.0",
         "@bbob/preset-html5": "^4.5.0",
@@ -43,7 +43,7 @@
     },
     "packages/e2e": {
       "name": "@markify/e2e",
-      "version": "0.0.7",
+      "version": "0.0.8",
       "devDependencies": {
         "@iarna/toml": "^2.2.5",
         "@modelcontextprotocol/sdk": "^1.32.3",
@@ -57,7 +57,7 @@
     },
     "packages/mcp": {
       "name": "@markify/mcp",
-      "version": "0.0.7",
+      "version": "0.0.8",
       "dependencies": {
         "@markify/core": "workspace:*",
         "@modelcontextprotocol/sdk": "^1.32.3",
@@ -71,7 +71,7 @@
     },
     "packages/userscript": {
       "name": "@markify/userscript",
-      "version": "0.0.7",
+      "version": "0.0.8",
       "dependencies": {
         "@markify/core": "workspace:*",
         "@violentmonkey/dom": "^2.2.1",
