@@ -12,6 +12,8 @@ export interface DiscourseTopic {
     category: string;
     /** Raw Markdown pages; an empty body follows the last one. */
     pages: string[];
+    /** Posts the site lists for the topic (post_stream); defaults to those in `pages`. */
+    listed?: number;
     /** HTTP status of /raw/ (403 restricted category, 404 deleted, 429 rate limited). */
     status?: number;
     /** Topic tags and starter in /t/{id}.json. */
@@ -34,6 +36,8 @@ export interface DiscourseSpec {
     search: { query: string; ids: string[] };
     /** A topic using Discourse-only syntax, and what its export must contain. */
     rich?: { id: string; expect: string[] };
+    /** A topic that lists more posts than its raw pages hold, and how many more. */
+    gap?: { id: string; missing: number };
 }
 
 /** The signed-in reader, and what they answered: twice in the first topic of the latest list, once in the second. */
@@ -48,6 +52,8 @@ export function discourseReplies(spec: DiscourseSpec) {
 }
 
 export const DEFAULT_UPDATED = '2026-02-02T00:00:00.000Z';
+/** Posts in the raw pages. Their numbers can skip some, as on a real forum where posts were deleted. */
+const postsIn = (topic: DiscourseTopic) => topic.pages.join('\n').match(/^\S+ \| [^|]+ \| #\d+$/gm)?.length ?? 0;
 const slug = (title: string) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'topic';
 const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 
@@ -103,6 +109,8 @@ export function discourseSite(spec: DiscourseSpec): FakeSite {
                 id: Number(topicJson[1]), title: topic.title, created_at: '2026-02-01T08:00:00.000Z', views: 321,
                 last_posted_at: topic.updated ?? DEFAULT_UPDATED,
                 posts_count: topic.pages.length * 20, like_count: 12,
+                // The ids of every post this reader can see; deleted ones are not among them.
+                post_stream: { posts: [], stream: Array.from({ length: topic.listed ?? postsIn(topic) }, (_, index) => 9000 + index) },
                 // Current Discourse sends tag objects; older versions send names.
                 tags: (topic.tags ?? []).map((name, index) => (index % 2 ? name : { id: index + 1, name, slug: name })),
                 details: { created_by: { username: topic.author ?? 'starter' } },

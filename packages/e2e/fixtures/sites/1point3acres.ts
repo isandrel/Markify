@@ -28,6 +28,8 @@ export interface P3AThread {
     missingSubject?: boolean;
     /** A thread form, as the options endpoint sends it. */
     form?: { optionid: number; value: string }[];
+    /** Parts of the thread answer that Markify has no text form for. */
+    extra?: Record<string, unknown>;
     /** Comments endpoint ignores `pg`, returning page 1 forever. */
     repeatPages?: boolean;
 }
@@ -72,6 +74,8 @@ export const p3aThreads: Record<string, P3AThread> = {
     '1024': { subject: 'Too many requests', author: 'tom', bbcode: 'x', replies: 0, status: 429 },
     // Without a login or enough points the site shows a notice in place of the salary.
     '1025': { subject: 'Hidden numbers', author: 'uma', bbcode: 'Offer details.\nBase 200k.', replies: 0 },
+    // What a poll and a video look like inside is made up; only that they are there counts.
+    '1026': { subject: 'Poll with a video', author: 'vic', bbcode: 'Vote below.', replies: 0, extra: { poll_info: { options: [{ text: 'Acoustic' }, { text: 'Electric' }] }, videos: [{ id: 1 }] } },
     // A board of things for sale: what a rule looks for stands in the title, in the post, or only beside the title.
     '1031': { subject: '转让一把旧吉他', author: 'vera', bbcode: 'Comes with\nsix [b]nylon strings[/b].', replies: 3 },
     '1032': { subject: '电钢琴 88 键', author: 'walt', bbcode: '踏板另算', replies: 0 },
@@ -292,6 +296,7 @@ function api(url: URL): FakeResponse {
             attachment_list: [{ aid: 555, filename: '', isimage: 1, url: 'https://oss.example.org/offer-letter.png' }],
         };
         if (data.form) thread.sortid = 311;
+        Object.assign(thread, data.extra);
         if (data.missingSubject) delete thread.subject;
         return json({ errno: data.errno ?? 0, ...(data.errno ? { msg: '帖子不存在或已被删除' } : {}), thread });
     }

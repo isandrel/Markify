@@ -137,6 +137,21 @@ test.describe('single thread export', () => {
         expect((await markify.lastNotification('Downloaded as')).text).toContain('Not included: hidden content ×1');
     });
 
+    test('a poll and videos, which have no text form yet, are named in the file', async ({ markify, page }) => {
+        await markify.open(`${P3A}/home/thread/1026`);
+        const { text } = await markify.download(() => page.locator('#markify-download-btn').click());
+        expect(text).toContain('Vote below.\n\n*Not included: poll (Markify cannot convert this part yet).*\n\n*Not included: video (Markify cannot convert this part yet).*\n\n---');
+        expect((await markify.lastNotification('Downloaded as')).text).toContain('Not included: poll (Markify cannot convert this part yet), video (Markify cannot convert this part yet)');
+    });
+
+    test('pictures are kept as links: their files are neither fetched nor saved', async ({ markify, page }) => {
+        await markify.open(`${P3A}/home/thread/1001`);
+        const { name, text } = await markify.download(() => page.locator('#markify-download-btn').click());
+        expect(name).toMatch(/\.md$/);
+        expect([...text.matchAll(/!\[\]\((.+?)\)/g)].map(match => match[1])).toEqual(['https://example.org/offer.png', 'https://oss.example.org/offer-letter.png']);
+        expect(markify.requests.filter(request => new URL(request.url).hostname.endsWith('example.org'))).toEqual([]);
+    });
+
     test('a page of exactly 20 replies needs the empty terminal page', async ({ markify, page }) => {
         await markify.open(`${P3A}/home/thread/1007`);
         const { text } = await markify.download(() => page.locator('#markify-download-btn').click());

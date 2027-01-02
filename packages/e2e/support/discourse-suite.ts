@@ -115,6 +115,23 @@ export function discourseSuite({ id, spec, tags }: DiscourseSite): void {
             });
         }
 
+        if (spec.gap) {
+            const { id: gapId, missing } = spec.gap;
+            test('posts the site lists but does not send are counted in the file and the message; numbers of deleted posts are no gap', async ({ markify, page }) => {
+                await markify.open(`${origin}/t/x/${gapId}`);
+                const { text } = await markify.download(() => page.locator('#markify-download-btn').click());
+                expect(text).toMatch(new RegExp(`^\\*Not included: posts ×${missing} \\(.+\\)\\.\\*$`, 'm'));
+                expect(text).toContain(spec.topics[gapId].pages[0].split('\n')[0]);
+                expect((await markify.lastNotification('Downloaded as')).text).toContain(`Not included: posts ×${missing} (`);
+
+                // This one's numbers jump from #1 to #21, and every post it lists is there.
+                await markify.open(`${origin}/t/x/${multiId}`);
+                const whole = await markify.download(() => page.locator('#markify-download-btn').click());
+                expect(whole.text).not.toContain('Not included');
+                expect((await markify.lastNotification(`Downloaded as ${fileName(multi.title)}`)).text).not.toContain('Not included');
+            });
+        }
+
         test('categories home shows no Markify controls', async ({ markify, page }) => {
             await markify.open(`${origin}/categories`);
             await expect(page.locator('#markify-container')).toBeHidden();
