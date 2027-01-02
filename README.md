@@ -36,15 +36,15 @@ bun install
 bun run validate
 
 # Versioned output
-open packages/userscript/dist/markify-v0.0.7.user.js
+open packages/userscript/dist/markify-v0.0.8.user.js
 
 # Stage the stable update artifact at dist/markify.user.js
-bun run stage:release -- 0.0.7
+bun run stage:release -- 0.0.8
 ```
 
 ### Install in Tampermonkey
 
-1. Copy contents of `packages/userscript/dist/markify-v0.0.7.user.js` (or the staged `dist/markify.user.js`)
+1. Copy contents of `packages/userscript/dist/markify-v0.0.8.user.js` (or the staged `dist/markify.user.js`)
 2. Open Tampermonkey Dashboard → Create new script
 3. Paste and save
 
