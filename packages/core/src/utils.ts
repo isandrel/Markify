@@ -43,9 +43,9 @@ export function generateFrontmatter(metadata: Record<string, any>): string {
         metadata.tags.forEach((tag: string) => lines.push(`  - ${yamlItem(tag)}`));
     }
 
-    // Add any other custom fields
+    // Add any other custom fields; `report` is for whoever asked for the export, not for the file
     Object.keys(metadata).forEach(key => {
-        if (!['title', 'url', 'date', 'downloaded', 'author', 'description', 'tags', 'source'].includes(key)) {
+        if (!['title', 'url', 'date', 'downloaded', 'author', 'description', 'tags', 'source', 'report'].includes(key)) {
             const value = metadata[key];
             if (value === undefined || value === null) return;
             if (typeof value === 'string') {

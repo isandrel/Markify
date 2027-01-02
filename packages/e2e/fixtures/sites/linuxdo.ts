@@ -18,6 +18,7 @@ export const linuxdoSpec: DiscourseSpec = {
         '400002': { title: '求助：Docker 容器无法访问外网 / DNS 问题', category: '搞七捻三', pages: ['morpheus | 2026-02-02 | #1\n\n试试 `--dns 1.1.1.1`。'] },
         '400003': { title: '三级用户专属讨论', category: '高级区', pages: [], status: 403 },
         '400004': { title: '已删除的话题', category: '搞七捻三', pages: [], status: 404 },
+        '400006': { title: '少了一楼的话题', category: '开发调优', pages: ['neo | 2026-02-04 | #1\n\n只有这一楼。'], listed: 2 },
         // Discourse-only syntax that must not survive into the Markdown.
         '400005': {
             title: '分享一个 "Docker" 配置: 附截图',
@@ -50,6 +51,7 @@ export const linuxdoSpec: DiscourseSpec = {
     tag: { name: 'docker', ids: ['400002'] },
     latest: ['400001', '400002', '400004'],
     search: { query: 'markdown', ids: ['400001', '400002'] },
+    gap: { id: '400006', missing: 1 },
     rich: {
         id: '400005',
         expect: [

@@ -3,6 +3,7 @@ import { applyFilenameTemplate, convert, ConversionError, createProfileAdapter, 
 import { loadConfigFromDisk } from '../src/config/disk';
 import { normalizeProfile, resolveProfiles } from '../src/config';
 import { fetchForumApiContent } from '../src/adapters/1point3acres';
+import { fetchDiscourseRawContent } from '../src/adapters/uscardforum';
 import type { HttpFetcher } from '../src/types';
 
 const profiles = structuredClone(loadConfigFromDisk().adapters);
@@ -220,6 +221,19 @@ describe('everything the thread API sends', () => {
         expect(failed.report).toMatchObject({ complete: false, missing: [{ part: 'options', reason: 'HTTP 500 during options' }] });
     });
 
+    test('a part left out whole is named in the file, under the body', async () => {
+        const voted = { ...rich, thread: { ...rich.thread, poll_info: { options: [{ text: 'A' }] }, videos: [{ id: 1 }] } };
+        const answer = richFetcher({ status: 500, body: {} });
+        const { markdown, report } = await run({ get: async url => (/home-threads\/\d+$/.test(url) ? { status: 200, ok: true, text: JSON.stringify(voted) } : answer.get(url)) });
+        expect(report).toMatchObject({ complete: false, missing: [{ part: 'options' }, { part: 'poll' }, { part: 'video' }] });
+        const notes = [...markdown.matchAll(/^\*Not included: (\w+) \(.+\)\.\*$/gm)];
+        expect(notes.map(note => note[1])).toEqual(['options', 'poll', 'video']);
+        expect(notes[0].index).toBeGreaterThan(markdown.indexOf('**bold**'));
+        expect(notes[2].index).toBeLessThan(markdown.indexOf('**Views:**'));
+        // What the file marks in its place is not repeated here.
+        expect((await run(richFetcher({ status: 200, body: { errno: 0, options: [{ optionid: 9999, value: '4' }] } }))).markdown).not.toContain('Not included');
+    });
+
     test('a notice in place of hidden content is reported as missing', async () => {
         const hidden = structuredClone(rich);
         hidden.thread.message_bbcode = 'Intro\n本帖隐藏内容需要积分高于 100 才可浏览。\nEnd';
@@ -362,6 +376,47 @@ describe('Discourse raw Markdown around code', () => {
             .toBe('<details>\n<summary>compose</summary>\n\n```yaml\na: [quote]\n```\n\n</details>');
         expect(discourseToMarkdown('[quote="neo"]\nsee:\n```\nline 1\nline 2\n```\n[/quote]', 'https://linux.do'))
             .toBe('\n> **neo**:\n>\n> see:\n> ```\n> line 1\n> line 2\n> ```\n');
+    });
+});
+
+describe('Discourse posts the site lists', () => {
+    const post = (number: number, text = 'hi') => `neo | 2026-02-01 08:00:00 UTC | #${number}\n\n${text}\n\n-------------------------\n\n`;
+    /** `listed`: how many posts the topic JSON names; the other counts are as on a real topic with a closing notice. */
+    const run = async (pages: string[], listed?: number) => {
+        let metadata: Record<string, any> = {};
+        const topic = { title: 'T', posts_count: 6, highest_post_number: 8, ...(listed === undefined ? {} : { post_stream: { posts: [], stream: Array.from({ length: listed }, (_, index) => index + 1) } }) };
+        const markdown = await fetchDiscourseRawContent('7', { get: async url => ({ status: 200, ok: true, text: url.endsWith('.json') ? JSON.stringify(topic) : pages[Number(new URL(url).searchParams.get('page')) - 1] ?? '' }) },
+            { ...profiles.uscardforum, api: { ...profiles.uscardforum.api, page_delay: { min_ms: 0, max_ms: 0, jitter: 0 } } }, { onMetadata: value => { metadata = { ...metadata, ...value }; } });
+        return { markdown, report: metadata.report };
+    };
+
+    test('numbers of deleted posts are no gap: every listed post is there', async () => {
+        const { markdown, report } = await run([[1, 2, 3, 4].map(number => post(number)).join(''), [6, 7, 8].map(number => post(number)).join('')], 7);
+        expect(report).toEqual({ complete: true, posts: 6, replies: 0, pages: 2, missing: [] });
+        expect(markdown).not.toContain('Not included');
+    });
+
+    test('listed posts that did not come are counted in the file and the report', async () => {
+        // The first post's header, pasted into another post, does not count again.
+        const { markdown, report } = await run([post(1) + post(4, 'neo | 2026-02-01 | #1')], 4);
+        expect(report).toMatchObject({ complete: false, posts: 1, missing: [{ part: 'posts', count: 2 }] });
+        expect(markdown).toMatch(/^\*Not included: posts ×2 \(.+\)\.\*\n\nneo \| /);
+    });
+
+    test('the report goes to whoever asked for the export, not into the frontmatter', async () => {
+        const pages = [post(1)];
+        const { markdown, metadata } = await convert({
+            url: 'https://linux.do/t/topic/7', strategy: 'api-only',
+            fetcher: { get: async (url: string) => ({ status: 200, ok: true, text: url.endsWith('.json') ? JSON.stringify({ title: 'T', post_stream: { stream: [1, 2] } }) : pages.shift() ?? '' }) },
+        });
+        expect(metadata.report).toMatchObject({ complete: false, missing: [{ part: 'posts', count: 1 }] });
+        expect(markdown).toMatch(/\n---\n\*Not included: posts ×1 \(.+\)\.\*\n\nneo \| /);
+        expect(markdown).not.toMatch(/^report:/m);
+    });
+
+    test('without a list, or with post headers it cannot read, nothing is claimed', async () => {
+        expect((await run([post(1)])).report).toBeUndefined();
+        expect((await run(['# Body'], 3)).report).toBeUndefined();
     });
 });
 

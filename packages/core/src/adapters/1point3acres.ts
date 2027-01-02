@@ -4,9 +4,10 @@ import type { ApiConversionContext, ExportReport, HttpFetcher, ThreadState } fro
 import { getAdapterConfig, interpolate } from '../config';
 import { classifyRoute } from './routes';
 import { ConversionError, assertNotAborted, stopsBatch } from '../errors';
+import { gapNotes } from '../report';
 import { bodyToMarkdown, renderFrontmatter, renderTemplate, type Attachment } from '../markdown';
 import {
-    field, readPath, readAll, isBlank, record, isRecord, textField, numberField, dateField, parseJson,
+    field, readPath, readAll, isBlank, record, isRecord, blockTemplate, textField, numberField, dateField, parseJson,
     requestOptions, request, requireOk, pacedFetcher, type JsonRecord,
 } from './protocol';
 
@@ -83,11 +84,6 @@ function ratingsOf(item: unknown, fields: JsonRecord, template: string | undefin
 function unresolvedAttachments(body: string, files: ReadonlyMap<string, Attachment> | undefined): number {
     return [...body.matchAll(/\[attach\]\s*(\d+)\s*\[\/attach\]/gi)].filter(match => !files?.has(match[1])).length;
 }
-
-const blockTemplate = (config: JsonRecord, key: string): string | undefined => {
-    const block = config[key];
-    return isRecord(block) && typeof block.template === 'string' ? block.template : undefined;
-};
 
 /**
  * The form fields of a thread (company, position, result, …). Costs one request, made
@@ -213,6 +209,8 @@ export async function fetchForumApiContent(
     const stats = (item: JsonRecord): string => extrasOf(item, fields.post_extra).map(([name, value]) => ` · ${name} ${String(value)}`).join('');
     const threadForm = await threadOptions(thread, threadId, config, fetcher, options, missing);
     for (const [name] of extrasOf(thread, fields.unsupported)) missing.push({ part: name, reason: 'Markify cannot convert this part yet' });
+    // Without a count, a part is left out whole. The others leave a trace where they belong.
+    const notes = gapNotes(missing.filter(({ count }) => count === undefined), blockTemplate(config, 'not_included'));
     const allPosts: JsonRecord[] = [];
     const seen = new Set<string>();
     const signatures = new Set<string>();
@@ -310,7 +308,7 @@ export async function fetchForumApiContent(
         renderFrontmatter(textField(record(config.frontmatter, 'frontmatter').template, 'frontmatter.template'), values),
         extrasOf(thread, fields.extra),
     );
-    const main = body(thread, content, fields);
+    const main = body(thread, content, fields) + (notes && `\n\n${notes}`);
     const result = renderTemplate(textField(record(config.document, 'document').template, 'document.template'), {
         ...values, frontmatter, content: threadForm ? `${threadForm}\n\n${delimiter}\n\n${main}` : main, comments, delimiter, date: postedAt,
     });

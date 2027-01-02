@@ -19,7 +19,7 @@ Use the local `./node_modules/.bin/playwright`, not a global `npx playwright`. T
 
 | Project | Folder | Covers |
 | --- | --- | --- |
-| `1point3acres` | `tests/1point3acres/` | Thread export on every route, BBCode, nested replies, comment pagination, API failure modes, cancellation, discover/forum/tag listings, batch ZIPs, SPA navigation, history |
+| `1point3acres` | `tests/1point3acres/` | Thread export on every route, BBCode, nested replies, parts left out named in the file, comment pagination, API failure modes, cancellation, discover/forum/tag listings, batch ZIPs, SPA navigation, history |
 | `uscardforum` | `tests/uscardforum/` | The shared Discourse suite (`support/discourse-suite.ts`) for US Card Forum |
 | `linuxdo` | `tests/linuxdo/` | The same Discourse suite for LINUX DO |
 | `v2ex` | `tests/v2ex/` | V2EX: topic from the API, supplements, tags and every reply from the topic pages (several pages, a lagging replies API), www and bare host, node/recent/tag/member/home batches, history markers |
@@ -30,7 +30,7 @@ Use the local `./node_modules/.bin/playwright`, not a global `npx playwright`. T
 | `live-dryrun` | `tests/live/` | The real-site specs run against the fixtures, which keeps them correct in every run |
 | `live` | `tests/live/` | The same specs against the real sites, logged out (only when `MARKIFY_E2E_LIVE=1`) |
 
-The Discourse suite covers raw-page joining, Discourse-only syntax (uploads, quotes, `[details]`) and topic JSON metadata, the clean topic title (Discourse page titles are "Topic - Category - Site"), slugless and post-number URLs, Copy, 403/404/429/500 failures, category/latest/tag/search batches, infinite-scroll rows, and history markers.
+The Discourse suite covers raw-page joining, Discourse-only syntax (uploads, quotes, `[details]`) and topic JSON metadata, the clean topic title (Discourse page titles are "Topic - Category - Site"), slugless and post-number URLs, Copy, posts the site lists but does not send, 403/404/429/500 failures, category/latest/tag/search batches, infinite-scroll rows, and history markers.
 
 `support/replies-suite.ts` covers the marks of threads the reader has answered, for every site with a `[replies]` section: hover, click, touch and keyboard, the links, how often the site is asked, signed out, a rate limit, turning it off, and a screenshot at phone, tablet and desktop size.
 

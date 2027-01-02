@@ -32,6 +32,12 @@ export function isRecord(value: unknown): value is JsonRecord {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** The template of a profile block such as `[rating]`. */
+export function blockTemplate(config: JsonRecord, key: string): string | undefined {
+    const block = config[key];
+    return isRecord(block) && typeof block.template === 'string' ? block.template : undefined;
+}
+
 export function record(value: unknown, path: string): JsonRecord {
     if (!isRecord(value)) throw new ConversionError('INVALID_RESPONSE', `Expected object at ${path}`);
     return value;
