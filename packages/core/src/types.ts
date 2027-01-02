@@ -37,6 +37,7 @@ export interface ExportReport {
     replies: number;
     /** Pages of posts read. */
     pages: number;
+    /** `count`: how many of a part are missing; without it, the whole part is. */
     missing: { part: string; count?: number; reason: string }[];
 }
 

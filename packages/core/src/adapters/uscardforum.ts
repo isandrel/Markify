@@ -1,11 +1,12 @@
 /** Discourse raw Markdown protocol; endpoints and limits belong to the profile. */
 import type { SiteAdapter } from './base';
-import type { ApiConversionContext, HttpFetcher } from '../types';
+import type { ApiConversionContext, ExportReport, HttpFetcher } from '../types';
 import { getAdapterConfig, interpolate } from '../config';
 import { classifyRoute } from './routes';
 import { pageTitle } from './title';
 import { ConversionError, assertNotAborted, stopsBatch } from '../errors';
-import { record, isRecord, textField, numberField, requestOptions, request, requireOk, pageDelay, fetchHttpFetcher, type JsonRecord } from './protocol';
+import { gapNotes } from '../report';
+import { record, isRecord, readPath, blockTemplate, textField, numberField, requestOptions, request, requireOk, pageDelay, fetchHttpFetcher, type JsonRecord } from './protocol';
 import { discourseToMarkdown } from './discourse-markdown';
 import type { SiteMetadata, ThreadState } from '../types';
 
@@ -31,18 +32,22 @@ export const usCardForumAdapter: SiteAdapter = {
     },
 };
 
+/** What the topic JSON says: metadata, and how many posts the site lists for this reader. */
+interface TopicDetails { metadata: Partial<SiteMetadata>; listed?: number }
+
 /**
  * Title, author, date, topic tags and counts from the topic JSON (`api.json_endpoint`).
- * Best effort: the raw pages are the export, so a failure here only costs metadata.
+ * Best effort: the raw pages are the export, so a failure here costs only metadata
+ * and the check that every post came.
  */
-async function topicMetadata(topicId: string, fetcher: HttpFetcher, config: Record<string, unknown>, options: ReturnType<typeof requestOptions>): Promise<Partial<SiteMetadata>> {
+async function topicDetails(topicId: string, fetcher: HttpFetcher, config: Record<string, unknown>, options: ReturnType<typeof requestOptions>): Promise<TopicDetails> {
     const api = record(config.api, 'api');
     const site = record(config.site, 'site');
-    if (typeof api.json_endpoint !== 'string') return {};
+    if (typeof api.json_endpoint !== 'string') return { metadata: {} };
     try {
         const url = interpolate(api.json_endpoint, { base_url: String(site.base_url), topic_id: topicId });
         const response = await request(fetcher, url, { ...options, headers: { ...options.headers, Accept: 'application/json' } }, { stage: 'topic-json' });
-        if (!response.ok) return {};
+        if (!response.ok) return { metadata: {} };
         const topic = JSON.parse(response.text) as JsonRecord;
         const metadata: Partial<SiteMetadata> = {};
         if (typeof topic.title === 'string' && topic.title.trim()) metadata.title = topic.title;
@@ -58,11 +63,28 @@ async function topicMetadata(topicId: string, fetcher: HttpFetcher, config: Reco
         if (typeof topic.posts_count === 'number') metadata.replies = Math.max(0, topic.posts_count - 1);
         if (typeof topic.like_count === 'number') metadata.likes = topic.like_count;
         if (typeof topic.last_posted_at === 'string') metadata.updated = topic.last_posted_at;
-        return metadata;
+        // Ids of every post this reader can see. Deleted posts are not in it, so numbers they leave free
+        // are no gap; `posts_count` is no measure, as it leaves out notices such as "closed the topic".
+        const stream = readPath(topic, 'post_stream.stream');
+        return { metadata, listed: Array.isArray(stream) ? stream.length : undefined };
     } catch (error) {
         if ((error as { name?: string })?.name === 'AbortError' || (error as { code?: string })?.code === 'ABORTED' || stopsBatch(error)) throw error;
-        return {};
+        return { metadata: {} };
     }
+}
+
+/**
+ * Compares the posts in the raw pages with those the site lists. Undefined when that cannot
+ * be told: no list, or no line that `snapshot.post_pattern` takes for the start of a post.
+ */
+function postsReport(pages: readonly string[], listed: number | undefined, config: Record<string, unknown>): ExportReport | undefined {
+    const pattern = readPath(config, 'snapshot.post_pattern');
+    if (listed === undefined || typeof pattern !== 'string') return undefined;
+    // By number, so that a header pasted into another post does not count twice.
+    const posts = new Set(pages.flatMap(text => [...text.matchAll(new RegExp(pattern, 'gm'))].map(match => match[1]))).size;
+    if (!posts) return undefined;
+    const missing = listed > posts ? [{ part: 'posts', count: listed - posts, reason: 'the site lists them but did not send their text' }] : [];
+    return { complete: !missing.length, posts: posts - 1, replies: 0, pages: pages.length, missing };
 }
 
 /** The topic's reply count and last post time, from the topic JSON alone. */
@@ -101,10 +123,12 @@ export async function fetchDiscourseRawContent(
     const pages: string[] = [];
     const seen = new Set<string>();
     const baseUrl = String(site.base_url);
+    let listed: number | undefined;
     if (context.onMetadata) {
         context.onProgress?.('Fetching topic details');
-        const metadata = await topicMetadata(topicId, fetcher ?? fetchHttpFetcher, config, options);
-        if (Object.keys(metadata).length) context.onMetadata(metadata);
+        const details = await topicDetails(topicId, fetcher ?? fetchHttpFetcher, config, options);
+        listed = details.listed;
+        if (Object.keys(details.metadata).length) context.onMetadata(details.metadata);
     }
     for (let page = 1; page <= maxPages; page++) {
         assertNotAborted(context.signal);
@@ -114,7 +138,10 @@ export async function fetchDiscourseRawContent(
         requireOk(response, 'topic');
         if (!response.text.trim()) {
             if (!pages.length) throw new ConversionError('INCOMPLETE_CONTENT', 'Topic response contains no content', { stage: 'topic', page });
-            return pages.map(text => discourseToMarkdown(text, baseUrl)).join(separator);
+            const report = postsReport(pages, listed, config);
+            if (report) context.onMetadata?.({ report });
+            const notes = gapNotes(report?.missing ?? [], blockTemplate(config, 'not_included'));
+            return (notes && `${notes}\n\n`) + pages.map(text => discourseToMarkdown(text, baseUrl)).join(separator);
         }
         if (seen.has(response.text)) throw new ConversionError('REPEATED_PAGE', 'Topic pagination returned a repeated page', { stage: 'topic', page });
         seen.add(response.text);

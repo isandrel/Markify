@@ -61,6 +61,9 @@ Everything above works without a login too, for what the site shows to guests. W
 
 - **A thread that needs a login** is not saved; the message shows the site's own reason.
 - **Parts of a thread**, such as 1Point3Acres' longer nested replies or text that needs more points, are listed after "Not included".
+- **Parts Markify cannot convert**, such as a 1Point3Acres poll or video, are named under the text: `*Not included: poll (…).*`.
+- **Posts that did not come**: for US Card Forum and LINUX DO, the export is compared with the site's own list of the topic's posts. If some are missing, the file starts with their number: `*Not included: posts ×2 (…).*`. Numbers skipped because posts were deleted do not count.
+- **Pictures are links** to the site. Markify does not download them, so they show only as long as the site keeps them and lets you see them.
 - **A saved note keeps what it has**: updating it with a guest's export (`markify file`) never removes replies or text the guest could not see.
 
 A human check or rate limit stops the export. Markify does not get past either; open the site in your browser first.

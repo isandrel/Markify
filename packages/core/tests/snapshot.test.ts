@@ -67,7 +67,8 @@ describe('a saved 1Point3Acres thread', () => {
 
     test('a note about a part left out is not an edit, and comes and goes with the export', async () => {
         const note = '*Not included: poll (Markify cannot convert this part yet).*';
-        const [plain, noted] = [await exported('Hello', [reply(1, 'one')]), await exported(`Hello\n\n${note}`, [reply(1, 'one')])];
+        const plain = await exported('Hello', [reply(1, 'one')]);
+        const noted = plain.replace('Hello', `Hello\n\n${note}`);
         for (const [from, to] of [[plain, noted], [noted, plain]]) {
             const { markdown, changes } = await update(from, to);
             expect(changes).toMatchObject({ edited: [], openingEdited: false });

@@ -45,7 +45,7 @@ A `forum-json` profile can also map, all optional:
 - `api.fields.extra` (thread values for the frontmatter), `post_extra` (counts after a post's date), `ratings` and `rating`, `post.reply_to` and `post.reply_to_id`. A path can go through a list: `tags.displayname`.
 - `api.options_endpoint` with `fields.has_options`, `fields.options` and `[[options]]`: the thread's form. The API sends ids and codes, `[[options]]` names them. Add an entry when a report says `option names`; the filters above a 1Point3Acres board list the codes and names of most of them, and the form for a new thread lists the rest. Set `locked = true` on an entry the site shows only after unlocking it, so that an export says so instead of carrying the answer.
 - `api.hidden_pattern`: the line the site shows in place of content that needs a login or more points. The report counts it as missing.
-- `api.fields.unsupported`: parts Markify cannot convert, so the report names them.
+- `api.fields.unsupported`: parts Markify cannot convert, so the report and the file name them.
 
 `[watch]` in a profile gives a site watch mode: the JSON list to read, where its fields are, and the rules that pick a thread (`packages/core/src/adapters/watch.ts` finds them, `packages/userscript/src/watch.ts` runs the rounds). A site without the section has no watch mode.
 
@@ -63,7 +63,9 @@ A thread's route key is its site and id, not its address: Discourse changes the 
 
 Dates in file names and frontmatter are the user's local date (`formatDate`).
 
-Every `forum-json` export reports what it holds (`ExportReport` in `packages/core/src/types.ts`): add to `missing` whenever a part of the thread is left out.
+Every `forum-json` export reports what it holds (`ExportReport` in `packages/core/src/types.ts`): add to `missing` whenever a part of the thread is left out. The file has to say so too. Something missing in its place leaves a trace there (`[replies_gap]`, the name of an attachment) and gets a `count`; a part left out whole has none, and is then named under the body with the profile's `not_included` template.
+
+A `discourse-raw` export has a report when the topic JSON lists the topic's posts (`post_stream.stream`, the ids of all posts the reader can see). Fewer posts in the raw pages than in that list are reported and noted at the top of the file. Do not go by post numbers, which skip deleted posts, nor by `posts_count`, which leaves out notices such as "closed the topic".
 
 The profile schema is implemented in `packages/core/src/config/schema.ts`. Disk loading is explicit through `packages/core/src/config/disk.ts`; browser builds receive the validated registry through Vite. Do not add site-specific branches to the batch manager, navigation controller, transport, or history module.
 

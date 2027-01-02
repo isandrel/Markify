@@ -203,6 +203,7 @@ source_url = "{base_url}/t/{topic_id}"
 # Updating a saved topic with `markify file`. /raw/ starts each post with "name | time | #number".
 [snapshot]
 post_pattern = '^\S+ \| \d{4}-\d{2}-\d{2}[^|]* \| #(\d+)$'
+gap_pattern  = '^\*Not included: posts ×\d+ .*\*$'
 
 # ─── Filename Templates ──────────────────────────────────────────────
 [filename]

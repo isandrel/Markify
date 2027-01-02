@@ -400,6 +400,7 @@ volatile = [
     '^\*\*.+\*\*.* - \*\d{4}-\d{2}-\d{2}T[^*]+\*.*$',  # Author, date and counts of a post
     '^\*\*Views:\*\* .*$',
     '^## Comments \(\d+\)$',
+    '^\*Not included: .*\*$', # Names a part the export lacks (`not_included`)
     '^本帖(?:隐藏)?内容需要积分高于 \d+ 才可浏览。?$', # A notice, not text the author edited
 ]
 

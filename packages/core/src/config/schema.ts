@@ -187,7 +187,7 @@ export const hideSchema = z.strictObject({
 });
 /** For overrides. A site's rule can change parts of one made for all sites. */
 export const hideOverrideSchema = z.strictObject({ ...hideFields, rules: z.record(ruleId, z.preprocess(upgradeRule, z.strictObject(ruleParts).partial())) }).partial();
-const bodyVars = ['title', 'author', 'posted_at', 'updated_at', 'downloaded_at', 'url', 'views', 'replies', 'favorites', 'frontmatter', 'date', 'content', 'comments', 'index', 'delimiter', 'count', 'nested', 'missing', 'reason', 'score', 'id', 'reply_to', 'stats', 'label', 'value'];
+const bodyVars = ['title', 'author', 'posted_at', 'updated_at', 'downloaded_at', 'url', 'views', 'replies', 'favorites', 'frontmatter', 'date', 'content', 'comments', 'index', 'delimiter', 'count', 'nested', 'missing', 'reason', 'score', 'id', 'reply_to', 'stats', 'label', 'value', 'part'];
 export const templateBlockSchema = z.strictObject({ template: template(bodyVars) });
 /** `locked` is written in place of an answer the site shows only after unlocking it. */
 export const optionBlockSchema = templateBlockSchema.extend({ locked: text.optional() });
@@ -239,6 +239,8 @@ export const profileSchema = z.strictObject({
     page_separator: z.string().optional(), delimiter: z.string().default('---'),
     frontmatter: templateBlockSchema.optional(), document: templateBlockSchema.optional(), comment: templateBlockSchema.optional(), comments_header: templateBlockSchema.optional(),
     reply: templateBlockSchema.optional(), replies_gap: templateBlockSchema.optional(),
+    /** forum-json, discourse-raw: names in the file a part of the thread it has no other trace of. */
+    not_included: templateBlockSchema.default({ template: '*Not included: {part} ({reason}).*' }),
     /** forum-json: whom a nested reply answers, one line per form field, one line of ratings. */
     reply_to: templateBlockSchema.optional(), option: optionBlockSchema.optional(), rating: templateBlockSchema.optional(),
     /** forum-json: names of the form fields and of their coded values, by the ids the API sends. */
